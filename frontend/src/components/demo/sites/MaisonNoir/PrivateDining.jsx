@@ -236,7 +236,12 @@ function PrivateDiningExperience({ format, onClose, onRequest, reduce }) {
   const panelRef = useRef(null);
 
   useEffect(() => {
-    panelRef.current?.focus({ preventScroll: true });
+    const panel = panelRef.current;
+
+    if (!panel) return;
+
+    panel.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    panel.focus({ preventScroll: true });
   }, [format.id]);
 
   const handleKeyDown = (event) => {
@@ -277,22 +282,23 @@ function PrivateDiningExperience({ format, onClose, onRequest, reduce }) {
       onKeyDown={handleKeyDown}
       initial={reduce ? { opacity: 1 } : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduce ? 0 : 0.28 }}
-      className="fixed inset-0 overflow-y-auto bg-[#050302]/96 text-[#F5F2EB]"
-      style={{ zIndex: 2147483200 }}
+      exit={{ opacity: 1 }}
+      transition={{ duration: reduce ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="fixed inset-0 isolate h-[100dvh] w-screen overflow-y-auto overscroll-contain bg-[#080604] text-[#F5F2EB]"
+      style={{ zIndex: 2147483400, backgroundColor: "#080604" }}
     >
       <motion.div
         initial={reduce ? false : { opacity: 0, y: 42, scale: 0.985 }}
         animate={reduce ? {} : { opacity: 1, y: 0, scale: 1 }}
         exit={reduce ? { opacity: 0 } : { opacity: 0, y: 28, scale: 0.99 }}
         transition={{ duration: reduce ? 0 : 0.62, ease: [0.22, 1, 0.36, 1] }}
-        className="relative min-h-screen overflow-hidden"
+        className="relative min-h-[100dvh] overflow-hidden bg-[#080604]"
       >
+        <div className="pointer-events-none absolute inset-0 bg-[#080604]" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_14%,rgba(201,162,91,0.16),transparent_34%),radial-gradient(circle_at_18%_70%,rgba(74,20,24,0.3),transparent_36%)]" />
         <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_180px_rgba(0,0,0,0.86)]" />
 
-        <div className="sticky top-0 z-40 border-b border-white/10 bg-black/72 px-4 py-4 backdrop-blur-xl md:px-8">
+        <div className="sticky top-0 z-40 border-b border-white/10 bg-[#080604]/95 px-4 py-4 md:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
             <button
               type="button"
@@ -313,6 +319,15 @@ function PrivateDiningExperience({ format, onClose, onRequest, reduce }) {
             </button>
           </div>
         </div>
+
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[90] bg-[#080604]"
+          initial={reduce ? { opacity: 0 } : { opacity: 1 }}
+          animate={{ opacity: 0 }}
+          exit={{ opacity: 1 }}
+          transition={{ duration: reduce ? 0 : 0.58, ease: [0.22, 1, 0.36, 1] }}
+        />
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 py-10 md:px-8 md:py-16">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
@@ -494,8 +509,14 @@ export default function PrivateDining({ onRequestExperience = () => {} }) {
       right: body.style.right,
       width: body.style.width,
       overflow: body.style.overflow,
+      overscrollBehavior: body.style.overscrollBehavior,
+      backgroundColor: body.style.backgroundColor,
     };
-    const previousHtmlOverflow = html.style.overflow;
+    const previousHtmlStyles = {
+      overflow: html.style.overflow,
+      overscrollBehavior: html.style.overscrollBehavior,
+      backgroundColor: html.style.backgroundColor,
+    };
 
     body.style.position = "fixed";
     body.style.top = `-${scrollY}px`;
@@ -503,7 +524,11 @@ export default function PrivateDining({ onRequestExperience = () => {} }) {
     body.style.right = "0";
     body.style.width = "100%";
     body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    body.style.backgroundColor = "#080604";
     html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    html.style.backgroundColor = "#080604";
 
     return () => {
       body.style.position = previousBodyStyles.position;
@@ -512,7 +537,11 @@ export default function PrivateDining({ onRequestExperience = () => {} }) {
       body.style.right = previousBodyStyles.right;
       body.style.width = previousBodyStyles.width;
       body.style.overflow = previousBodyStyles.overflow;
-      html.style.overflow = previousHtmlOverflow;
+      body.style.overscrollBehavior = previousBodyStyles.overscrollBehavior;
+      body.style.backgroundColor = previousBodyStyles.backgroundColor;
+      html.style.overflow = previousHtmlStyles.overflow;
+      html.style.overscrollBehavior = previousHtmlStyles.overscrollBehavior;
+      html.style.backgroundColor = previousHtmlStyles.backgroundColor;
 
       window.scrollTo(0, scrollY);
 
