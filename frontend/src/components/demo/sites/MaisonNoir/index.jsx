@@ -177,6 +177,7 @@ function MaisonNoirContent() {
   const { openDrawer, openItemCustomizer } = useOrder();
   const [chromeMounted, setChromeMounted] = useState(false);
   const [floatingControlsVisible, setFloatingControlsVisible] = useState(true);
+  const [privateDiningRequest, setPrivateDiningRequest] = useState(null);
 
   useEffect(() => {
     setChromeMounted(true);
@@ -261,7 +262,16 @@ function MaisonNoirContent() {
           <SmokeTransition />
 
           <SceneChapter sceneId="private">
-            <PrivateDining />
+            <PrivateDining
+              onRequestExperience={(experience) =>
+                setPrivateDiningRequest({
+                  id: experience.id,
+                  title: experience.title,
+                  note: experience.reservationNote,
+                  requestedAt: Date.now(),
+                })
+              }
+            />
           </SceneChapter>
 
           <SceneChapter sceneId="gallery">
@@ -273,7 +283,7 @@ function MaisonNoirContent() {
           </SceneChapter>
 
           <SceneChapter sceneId="reserve">
-            <Reservation />
+            <Reservation privateDiningRequest={privateDiningRequest} />
           </SceneChapter>
 
           <SceneChapter sceneId="visit">

@@ -55,8 +55,8 @@ function TotalsBlock({ totals, compact = false }) {
     ["Subtotal", totals.subtotalCents],
     ["MAISON10 discount", -totals.discountCents, totals.discountCents > 0],
     ["Delivery fee", totals.deliveryFeeCents, totals.deliveryFeeCents > 0],
-    ["Simulated tax 14%", totals.taxCents],
-    ["Tip", totals.tipCents],
+    ["Tax", totals.taxCents],
+    ["Tip", totals.tipCents, totals.tipCents > 0],
   ];
 
   return (

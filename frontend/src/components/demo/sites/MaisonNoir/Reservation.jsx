@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   motion,
   useReducedMotion,
@@ -12,14 +12,22 @@ import GlassCard from "@/components/demo/ui/GlassCard";
 import SectionGlow from "@/components/demo/ui/SectionGlow";
 
 const times = ["5:30 PM", "6:00 PM", "7:00 PM", "7:30 PM", "8:30 PM", "9:00 PM"];
-const guests = ["2", "3", "4", "5", "6", "Private Room"];
-const occasions = ["Dinner", "Anniversary", "Birthday", "Business", "Date Night"];
+const guests = ["2", "3", "4", "5", "6", "Private Room", "Chef’s Table", "Full Evening"];
+const occasions = [
+  "Dinner",
+  "Anniversary",
+  "Birthday",
+  "Business",
+  "Date Night",
+  "Private Dining",
+];
 
-export default function Reservation() {
+export default function Reservation({ privateDiningRequest = null }) {
   const sectionRef = useRef(null);
   const [selectedTime, setSelectedTime] = useState("7:30 PM");
   const [selectedGuests, setSelectedGuests] = useState("2");
   const [selectedOccasion, setSelectedOccasion] = useState("Anniversary");
+  const [specialRequest, setSpecialRequest] = useState("");
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -28,6 +36,20 @@ export default function Reservation() {
 
   const deskLightOpacity = useTransform(scrollYProgress, [0.1, 0.5, 0.88], [0, 0.62, 0.18]);
   const calmDarkness = useTransform(scrollYProgress, [0, 0.62, 1], [0.18, 0.05, 0.26]);
+
+  useEffect(() => {
+    if (!privateDiningRequest) return;
+
+    const requestGuests = {
+      "private-room": "Private Room",
+      "chefs-table": "Chef’s Table",
+      "full-evening": "Full Evening",
+    };
+
+    setSelectedGuests(requestGuests[privateDiningRequest.id] || "Private Room");
+    setSelectedOccasion("Private Dining");
+    setSpecialRequest(privateDiningRequest.note || `Private dining request: ${privateDiningRequest.title}`);
+  }, [privateDiningRequest]);
 
   return (
     <section
@@ -181,6 +203,8 @@ export default function Reservation() {
               </div>
 
               <textarea
+                value={specialRequest}
+                onChange={(event) => setSpecialRequest(event.target.value)}
                 placeholder="Special requests, allergies, wine preferences..."
                 className="w-full min-h-[130px] rounded-[2rem] bg-white/[0.04] border border-white/10 px-6 py-5 text-white placeholder:text-white/30 outline-none focus:border-[#C9A25B]/60"
               />

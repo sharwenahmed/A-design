@@ -156,12 +156,28 @@ function CartView() {
               {formatCurrency(totals.subtotalCents)}
             </span>
           </div>
+          {totals.deliveryFeeCents > 0 ? (
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-white/50">Delivery fee</span>
+              <span className="font-serif text-xl text-white/70">
+                {formatCurrency(totals.deliveryFeeCents)}
+              </span>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between">
-            <span className="text-sm text-white/50">Simulated tax</span>
+            <span className="text-sm text-white/50">Tax</span>
             <span className="font-serif text-xl text-white/70">
               {formatCurrency(totals.taxCents)}
             </span>
           </div>
+          {totals.tipCents > 0 ? (
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-white/50">Tip</span>
+              <span className="font-serif text-xl text-white/70">
+                {formatCurrency(totals.tipCents)}
+              </span>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between border-t border-white/10 pt-3">
             <span className="text-xs uppercase tracking-[0.24em] text-[#C9A25B]">
               Current total

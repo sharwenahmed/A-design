@@ -152,8 +152,10 @@ export default function OrderConfirmation() {
                 value={formatCurrency(totals.deliveryFeeCents)}
               />
             ) : null}
-            <SummaryRow label="Simulated tax" value={formatCurrency(totals.taxCents)} />
-            <SummaryRow label="Tip" value={formatCurrency(totals.tipCents)} />
+            <SummaryRow label="Tax" value={formatCurrency(totals.taxCents)} />
+            {totals.tipCents > 0 ? (
+              <SummaryRow label="Tip" value={formatCurrency(totals.tipCents)} />
+            ) : null}
             <SummaryRow
               label="Total"
               value={formatCurrency(totals.totalCents)}

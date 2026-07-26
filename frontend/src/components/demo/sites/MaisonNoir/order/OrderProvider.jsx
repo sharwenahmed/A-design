@@ -16,26 +16,36 @@ import {
 
 const OrderContext = createContext(null);
 
-const cloneCheckout = (checkout = EMPTY_CHECKOUT) => ({
-  ...EMPTY_CHECKOUT,
-  ...checkout,
-  customer: {
-    ...EMPTY_CHECKOUT.customer,
-    ...(checkout.customer || {}),
-  },
-  deliveryAddress: {
-    ...EMPTY_CHECKOUT.deliveryAddress,
-    ...(checkout.deliveryAddress || {}),
-  },
-  pickupDetails: {
-    ...EMPTY_CHECKOUT.pickupDetails,
-    ...(checkout.pickupDetails || {}),
-  },
-  schedule: {
-    ...EMPTY_CHECKOUT.schedule,
-    ...(checkout.schedule || {}),
-  },
-});
+const cloneCheckout = (checkout = EMPTY_CHECKOUT) => {
+  const nextCheckout = {
+    ...EMPTY_CHECKOUT,
+    ...checkout,
+    customer: {
+      ...EMPTY_CHECKOUT.customer,
+      ...(checkout.customer || {}),
+    },
+    deliveryAddress: {
+      ...EMPTY_CHECKOUT.deliveryAddress,
+      ...(checkout.deliveryAddress || {}),
+    },
+    pickupDetails: {
+      ...EMPTY_CHECKOUT.pickupDetails,
+      ...(checkout.pickupDetails || {}),
+    },
+    schedule: {
+      ...EMPTY_CHECKOUT.schedule,
+      ...(checkout.schedule || {}),
+    },
+  };
+
+  if (!checkout.tipTouched) {
+    nextCheckout.tipOption = "none";
+    nextCheckout.customTipCents = 0;
+    nextCheckout.tipTouched = false;
+  }
+
+  return nextCheckout;
+};
 
 const getStoredOrderState = () => {
   if (typeof window === "undefined") {
@@ -219,10 +229,29 @@ export function OrderProvider({ children }) {
   };
 
   const updateCheckout = (patch) => {
-    setCheckout((current) => ({
-      ...current,
-      ...patch,
-    }));
+    setCheckout((current) => {
+      const nextCheckout = {
+        ...current,
+        ...patch,
+      };
+
+      if (Object.prototype.hasOwnProperty.call(patch, "tipOption")) {
+        nextCheckout.tipTouched = patch.tipOption !== "none";
+
+        if (patch.tipOption !== "custom") {
+          nextCheckout.customTipCents = 0;
+        }
+      }
+
+      if (
+        Object.prototype.hasOwnProperty.call(patch, "customTipCents") &&
+        nextCheckout.tipOption === "custom"
+      ) {
+        nextCheckout.tipTouched = true;
+      }
+
+      return nextCheckout;
+    });
   };
 
   const updateCustomer = (patch) => {

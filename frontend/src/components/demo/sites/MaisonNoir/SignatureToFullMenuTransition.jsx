@@ -324,26 +324,6 @@ export default function SignatureToFullMenuTransition() {
     [0, 0.9, 0.58, 0]
   );
 
-  const loadingOpacity = useTransform(
-    cinematicProgress,
-    [0.14, 0.28, 0.68, 0.82],
-    [0, 1, 1, 0]
-  );
-
-  const loadingY = useTransform(cinematicProgress, [0.14, 0.32, 0.82], [28, 0, -28]);
-
-  const bottomStatusOpacity = useTransform(
-    cinematicProgress,
-    [0.46, 0.62, 0.88, 1],
-    [0, 1, 1, 0]
-  );
-
-  const bottomStatusY = useTransform(
-    cinematicProgress,
-    [0.46, 0.64, 1],
-    [28, 0, -18]
-  );
-
   const progressScale = useTransform(cinematicProgress, [0, 1], [0, 1]);
 
   return (
@@ -432,15 +412,6 @@ export default function SignatureToFullMenuTransition() {
           </motion.div>
 
           <motion.div
-            style={reduce ? undefined : { opacity: loadingOpacity, y: loadingY }}
-            className="absolute left-1/2 top-[17%] hidden -translate-x-1/2 items-center gap-4 rounded-full border border-white/10 bg-black/48 px-5 py-3 text-[10px] uppercase tracking-[0.34em] text-white/42 backdrop-blur-2xl md:flex"
-          >
-            <span>Signature Experience closes</span>
-            <span className="h-px w-12 bg-[#C9A25B]/50" />
-            <span className="text-[#C9A25B]">The Menu opens</span>
-          </motion.div>
-
-          <motion.div
             style={
               reduce
                 ? undefined
@@ -468,15 +439,6 @@ export default function SignatureToFullMenuTransition() {
             </p>
           </motion.div>
         </div>
-
-        <motion.div
-          style={reduce ? undefined : { opacity: bottomStatusOpacity, y: bottomStatusY }}
-          className="absolute bottom-12 left-1/2 z-50 hidden -translate-x-1/2 items-center gap-4 rounded-full border border-white/10 bg-black/50 px-5 py-3 text-[10px] uppercase tracking-[0.3em] text-white/45 backdrop-blur-2xl md:flex"
-        >
-          <span>Scroll to open</span>
-          <span className="h-px w-10 bg-[#C9A25B]/60" />
-          <span className="text-[#C9A25B]">Course Theater</span>
-        </motion.div>
 
         <div className="absolute bottom-8 left-1/2 z-[60] h-px w-[min(36rem,72vw)] -translate-x-1/2 overflow-hidden bg-white/10">
           <motion.div
