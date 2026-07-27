@@ -16,6 +16,7 @@ export default function SceneTransition({
 }) {
   const reduceMotion = useReducedMotion();
   const { ref, progress, isActive } = useMaisonScene(sceneId);
+  const preserveNativeSticky = sceneId === "chef";
   const rawProgress = useMotionValue(progress);
   const smoothProgress = useSpring(rawProgress, {
     stiffness: 72,
@@ -39,7 +40,7 @@ export default function SceneTransition({
       viewport={{ once: false, amount: 0.18 }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       style={
-        reduceMotion
+        reduceMotion || preserveNativeSticky
           ? { "--maison-local-scene-progress": progress }
           : {
               "--maison-local-scene-progress": progress,

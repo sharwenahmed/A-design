@@ -1,43 +1,18 @@
 import React, { useLayoutEffect, useRef } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "framer-motion";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const CRAFT_FILM = {
-  src: "/images/MaisonNoir/videos/hero/chef-grilling-steak.mp4",
-  poster: "/images/MaisonNoir/branding/chef.webp",
-  fallback: "/images/MaisonNoir/people/chef.webp",
-  durationSeconds: 8.05,
-};
+const FRAME_COUNT = 120;
+const FRAME_BASE_PATH = "/images/MaisonNoir/chef-scroll";
+const STRONG_FRAME = `${FRAME_BASE_PATH}/frame-0060.webp`;
+const FALLBACK_VISUAL = "/images/MaisonNoir/people/chef.webp";
 
-const VIDEO_COMPLETE_PROGRESS = 0.92;
-
-const craftMarkers = [
-  {
-    label: "The Preparation",
-    range: [0.04, 0.22],
-  },
-  {
-    label: "The Cut",
-    range: [0.3, 0.5],
-  },
-  {
-    label: "The Finish",
-    range: [0.58, 0.78],
-  },
-  {
-    label: "The Plate",
-    range: [0.84, 1],
-  },
-];
-
-function markerOpacity(progress, [start, end]) {
-  const center = (start + end) / 2;
-  const halfRange = Math.max((end - start) / 2, 0.001);
-  return gsap.utils.clamp(0, 1, 1 - Math.abs(progress - center) / halfRange);
+function getFrameSrc(index) {
+  return `${FRAME_BASE_PATH}/frame-${String(index + 1).padStart(4, "0")}.webp`;
 }
 
 function StaticChefCraft() {
@@ -88,8 +63,11 @@ function StaticChefCraft() {
             <img
               loading="lazy"
               decoding="async"
-              src={CRAFT_FILM.fallback}
-              alt="Maison Noir executive chef plating a dish"
+              src={STRONG_FRAME}
+              alt="Maison Noir open-flame cooking sequence"
+              onError={(event) => {
+                event.currentTarget.src = FALLBACK_VISUAL;
+              }}
               className="h-[720px] w-full object-cover object-center"
             />
             <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#C9A25B]/18 via-transparent to-transparent" />
@@ -102,18 +80,17 @@ function StaticChefCraft() {
 
 export default function ChefCraft() {
   const sectionRef = useRef(null);
-  const pinRef = useRef(null);
-  const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const fallbackVisualRef = useRef(null);
   const introRef = useRef(null);
+  const resultRef = useRef(null);
   const progressFillRef = useRef(null);
-  const vignetteRef = useRef(null);
-  const warmthRef = useRef(null);
-  const markerRefs = useRef([]);
-  const durationRef = useRef(CRAFT_FILM.durationSeconds);
-  const progressRef = useRef(0);
-  const drawPendingRef = useRef(false);
-  const frameCallbackRef = useRef(null);
+  const framesRef = useRef([]);
+  const fallbackImageRef = useRef(null);
+  const requestedFrameRef = useRef(0);
+  const currentFrameRef = useRef(-1);
+  const lastValidFrameRef = useRef(-1);
+  const hasRenderedFrameRef = useRef(false);
   const resizeFrameRef = useRef(null);
   const reduce = useReducedMotion();
 
@@ -121,29 +98,27 @@ export default function ChefCraft() {
     if (reduce || typeof window === "undefined") return undefined;
 
     const section = sectionRef.current;
-    const pin = pinRef.current;
-    const video = videoRef.current;
     const canvas = canvasRef.current;
 
-    if (!section || !pin || !video || !canvas) return undefined;
+    if (!section || !canvas) return undefined;
 
-    const clamp = gsap.utils.clamp(0, 1);
+    const context2d = canvas.getContext("2d", { alpha: false });
+    if (!context2d) return undefined;
+
+    let disposed = false;
     let context;
-    const context2d = canvas.getContext("2d");
+    const timeoutIds = [];
+    const idleIds = [];
+    const clamp = gsap.utils.clamp(0, 1);
 
-    const getScrollDistance = () => {
-      const viewport = window.innerHeight || 800;
-      const width = window.innerWidth || 1440;
-
-      if (width < 640) return Math.round(viewport * 1.85);
-      if (width < 1024) return Math.round(viewport * 2.1);
-      return Math.round(viewport * 2.35);
+    const hideFallbackVisual = () => {
+      if (fallbackVisualRef.current) {
+        fallbackVisualRef.current.style.opacity = "0";
+      }
     };
 
-    const drawVideoFrame = () => {
-      if (!context2d || !video.videoWidth || !video.videoHeight) return;
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const syncCanvasSize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
 
@@ -152,217 +127,259 @@ export default function ChefCraft() {
         canvas.height = height;
       }
 
-      const videoRatio = video.videoWidth / video.videoHeight;
+      return { width, height };
+    };
+
+    const drawImageCover = (image) => {
+      if (!image || !image.naturalWidth || !image.naturalHeight) return false;
+
+      const { width, height } = syncCanvasSize();
+      const imageRatio = image.naturalWidth / image.naturalHeight;
       const canvasRatio = width / height;
-      let sourceWidth = video.videoWidth;
-      let sourceHeight = video.videoHeight;
+      let sourceWidth = image.naturalWidth;
+      let sourceHeight = image.naturalHeight;
       let sourceX = 0;
       let sourceY = 0;
 
-      if (videoRatio > canvasRatio) {
-        sourceWidth = video.videoHeight * canvasRatio;
-        sourceX = (video.videoWidth - sourceWidth) / 2;
+      if (imageRatio > canvasRatio) {
+        sourceWidth = image.naturalHeight * canvasRatio;
+        sourceX = (image.naturalWidth - sourceWidth) / 2;
       } else {
-        sourceHeight = video.videoWidth / canvasRatio;
-        sourceY = (video.videoHeight - sourceHeight) / 2;
+        sourceHeight = image.naturalWidth / canvasRatio;
+        sourceY = (image.naturalHeight - sourceHeight) / 2;
       }
 
-      try {
-        context2d.drawImage(
-          video,
-          sourceX,
-          sourceY,
-          sourceWidth,
-          sourceHeight,
-          0,
-          0,
-          width,
-          height
-        );
-      } catch {
-        // Keep the last successfully drawn frame visible.
-      }
+      context2d.imageSmoothingEnabled = true;
+      context2d.imageSmoothingQuality = "high";
+      context2d.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceWidth,
+        sourceHeight,
+        0,
+        0,
+        width,
+        height
+      );
+
+      hasRenderedFrameRef.current = true;
+      hideFallbackVisual();
+      return true;
     };
 
-    const scheduleFrameDraw = () => {
-      if (drawPendingRef.current || video.readyState < 2) return;
+    const drawFallbackImage = () => {
+      if (fallbackImageRef.current?.complete) {
+        drawImageCover(fallbackImageRef.current);
+        return;
+      }
 
-      drawPendingRef.current = true;
-      const finishDraw = () => {
-        drawPendingRef.current = false;
-        frameCallbackRef.current = null;
-        drawVideoFrame();
+      const fallbackImage = new Image();
+      fallbackImage.decoding = "async";
+      fallbackImage.onload = () => {
+        if (!disposed && !hasRenderedFrameRef.current) {
+          drawImageCover(fallbackImage);
+        }
+      };
+      fallbackImage.src = FALLBACK_VISUAL;
+      fallbackImageRef.current = fallbackImage;
+    };
+
+    const loadFrame = (index) => {
+      if (index < 0 || index >= FRAME_COUNT) return null;
+
+      const existing = framesRef.current[index];
+      if (existing) return existing;
+
+      const entry = {
+        image: new Image(),
+        loaded: false,
+        failed: false,
       };
 
-      frameCallbackRef.current = window.requestAnimationFrame(finishDraw);
+      entry.image.decoding = "async";
+      entry.image.onload = () => {
+        if (disposed) return;
+
+        entry.loaded = true;
+
+        const shouldDraw =
+          requestedFrameRef.current === index ||
+          (!hasRenderedFrameRef.current && index === 0);
+
+        if (shouldDraw) {
+          drawFrame(index);
+        }
+      };
+      entry.image.onerror = () => {
+        entry.failed = true;
+
+        if (!hasRenderedFrameRef.current && index === 0) {
+          drawFallbackImage();
+        }
+      };
+      entry.image.src = getFrameSrc(index);
+      framesRef.current[index] = entry;
+
+      return entry;
     };
 
-    const resizeCanvasFrame = () => {
+    const preloadNearbyFrames = (index) => {
+      for (let offset = 1; offset <= 4; offset += 1) {
+        loadFrame(index + offset);
+        loadFrame(index - offset);
+      }
+    };
+
+    const drawFrame = (index) => {
+      const entry = loadFrame(index);
+      preloadNearbyFrames(index);
+
+      if (!entry?.loaded || entry.failed) return false;
+
+      const drew = drawImageCover(entry.image);
+      if (drew) {
+        currentFrameRef.current = index;
+        lastValidFrameRef.current = index;
+      }
+
+      return drew;
+    };
+
+    const scheduleIdle = (callback) => {
+      if ("requestIdleCallback" in window) {
+        const id = window.requestIdleCallback(callback, { timeout: 1200 });
+        idleIds.push(id);
+        return;
+      }
+
+      const id = window.setTimeout(
+        () => callback({ timeRemaining: () => 16 }),
+        24
+      );
+      timeoutIds.push(id);
+    };
+
+    const preloadRange = (start, end, delay = 0) => {
+      const timeoutId = window.setTimeout(() => {
+        let index = start;
+
+        const pump = (deadline) => {
+          if (disposed) return;
+
+          let loadedThisTurn = 0;
+          while (
+            index < end &&
+            (loadedThisTurn < 6 || deadline.timeRemaining() > 4)
+          ) {
+            loadFrame(index);
+            index += 1;
+            loadedThisTurn += 1;
+          }
+
+          if (index < end) {
+            scheduleIdle(pump);
+          }
+        };
+
+        scheduleIdle(pump);
+      }, delay);
+
+      timeoutIds.push(timeoutId);
+    };
+
+    const updateVisualProgress = (progress) => {
+      const nextProgress = clamp(progress);
+      const frameIndex = Math.round(nextProgress * (FRAME_COUNT - 1));
+
+      requestedFrameRef.current = frameIndex;
+
+      if (frameIndex !== currentFrameRef.current || !hasRenderedFrameRef.current) {
+        drawFrame(frameIndex);
+      }
+
+      if (introRef.current) {
+        const introVisibility = 1 - clamp((nextProgress - 0.12) / 0.08);
+        gsap.set(introRef.current, {
+          autoAlpha: introVisibility,
+          y: -26 * (1 - introVisibility),
+        });
+      }
+
+      if (resultRef.current) {
+        const resultVisibility = clamp((nextProgress - 0.9) / 0.08);
+        gsap.set(resultRef.current, {
+          autoAlpha: resultVisibility,
+          y: 16 * (1 - resultVisibility),
+        });
+      }
+
+      if (progressFillRef.current) {
+        gsap.set(progressFillRef.current, {
+          scaleX: nextProgress,
+        });
+      }
+    };
+
+    const scheduleResizeDraw = () => {
       if (resizeFrameRef.current) {
         window.cancelAnimationFrame(resizeFrameRef.current);
       }
 
       resizeFrameRef.current = window.requestAnimationFrame(() => {
         resizeFrameRef.current = null;
-        drawVideoFrame();
+
+        const frameToDraw =
+          lastValidFrameRef.current >= 0
+            ? lastValidFrameRef.current
+            : requestedFrameRef.current;
+
+        drawFrame(frameToDraw);
       });
     };
 
-    const setVideoTime = (time) => {
-      const duration = durationRef.current;
+    loadFrame(0);
+    preloadRange(1, 20, 80);
+    preloadRange(20, 60, 360);
+    preloadRange(60, FRAME_COUNT, 900);
 
-      if (!Number.isFinite(duration) || duration <= 0) return;
-
-      const safeTime = gsap.utils.clamp(0, Math.max(duration - 0.035, 0), time);
-      if (Math.abs((video.currentTime || 0) - safeTime) < 0.018) {
-        scheduleFrameDraw();
-        return;
-      }
-
-      try {
-        video.currentTime = safeTime;
-      } catch {
-        // Some browsers reject currentTime before the video can seek.
-      }
-
-      scheduleFrameDraw();
-    };
-
-    const syncVideoTarget = (progress) => {
-      const filmProgress = clamp(progress / VIDEO_COMPLETE_PROGRESS);
-      setVideoTime(durationRef.current * filmProgress);
-    };
-
-    const syncVisuals = (progress) => {
-      progressRef.current = progress;
-      syncVideoTarget(progress);
-
-      const introFade = 1 - clamp((progress - 0.08) / 0.1);
-      const finalFocus = clamp((progress - 0.82) / 0.18);
-
-      if (introRef.current) {
-        gsap.set(introRef.current, {
-          autoAlpha: introFade,
-          y: -34 * (1 - introFade),
-        });
-      }
-
-      if (progressFillRef.current) {
-        gsap.set(progressFillRef.current, {
-          scaleX: progress,
-        });
-      }
-
-      if (vignetteRef.current) {
-        gsap.set(vignetteRef.current, {
-          opacity: 0.22 + finalFocus * 0.12,
-        });
-      }
-
-      if (warmthRef.current) {
-        gsap.set(warmthRef.current, {
-          opacity: finalFocus * 0.36,
-        });
-      }
-
-      craftMarkers.forEach((marker, index) => {
-        const element = markerRefs.current[index];
-        if (!element) return;
-        const opacity = markerOpacity(progress, marker.range);
-
-        gsap.set(element, {
-          autoAlpha: opacity,
-          y: 14 * (1 - opacity),
-        });
-      });
-    };
-
-    const handleLoadedMetadata = () => {
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        durationRef.current = video.duration;
-      }
-
-      video.pause();
-      syncVideoTarget(progressRef.current);
-      scheduleFrameDraw();
-    };
-
-    const handleFrameReady = () => {
-      video.pause();
-      scheduleFrameDraw();
-    };
-
-    video.pause();
-    video.defaultMuted = true;
-    video.muted = true;
-    video.addEventListener("loadedmetadata", handleLoadedMetadata);
-    video.addEventListener("loadeddata", handleFrameReady);
-    video.addEventListener("canplay", handleFrameReady);
-    video.addEventListener("seeked", handleFrameReady);
-    video.addEventListener("timeupdate", handleFrameReady);
-    window.addEventListener("resize", resizeCanvasFrame, { passive: true });
-
-    if (video.readyState >= 1) {
-      handleLoadedMetadata();
-    }
+    window.addEventListener("resize", scheduleResizeDraw, { passive: true });
 
     context = gsap.context(() => {
-      gsap.set(progressFillRef.current, { scaleX: 0, transformOrigin: "left center" });
-      gsap.set(markerRefs.current.filter(Boolean), { autoAlpha: 0, y: 14 });
-      gsap.set(vignetteRef.current, { opacity: 0.22 });
-      gsap.set(warmthRef.current, { opacity: 0 });
+      gsap.set(progressFillRef.current, {
+        scaleX: 0,
+        transformOrigin: "left center",
+      });
+      gsap.set(resultRef.current, { autoAlpha: 0, y: 16 });
 
       ScrollTrigger.create({
-        id: "maison-chef-craft-scrub",
+        id: "maison-chef-frame-sequence",
         trigger: section,
         start: "top top",
-        end: () => `+=${getScrollDistance()}`,
-        pin,
-        pinSpacing: true,
-        scrub: true,
-        anticipatePin: 1,
+        end: "bottom bottom",
         invalidateOnRefresh: true,
-        onEnter: () => {
-          video.pause();
-          scheduleFrameDraw();
-        },
-        onEnterBack: () => {
-          video.pause();
-          scheduleFrameDraw();
-        },
-        onUpdate: (self) => {
-          video.pause();
-          syncVisuals(self.progress);
-        },
-        onLeave: () => {
-          syncVisuals(1);
-          syncVideoTarget(1);
-          video.pause();
-          scheduleFrameDraw();
-        },
-        onLeaveBack: () => {
-          syncVisuals(0);
-          setVideoTime(0);
-          video.pause();
-          scheduleFrameDraw();
-        },
+        onUpdate: (self) => updateVisualProgress(self.progress),
+        onRefresh: (self) => updateVisualProgress(self.progress),
       });
     }, section);
 
+    updateVisualProgress(0);
+
     return () => {
-      video.removeEventListener("loadedmetadata", handleLoadedMetadata);
-      video.removeEventListener("loadeddata", handleFrameReady);
-      video.removeEventListener("canplay", handleFrameReady);
-      video.removeEventListener("seeked", handleFrameReady);
-      video.removeEventListener("timeupdate", handleFrameReady);
-      window.removeEventListener("resize", resizeCanvasFrame);
-      if (frameCallbackRef.current) {
-        window.cancelAnimationFrame(frameCallbackRef.current);
+      disposed = true;
+      window.removeEventListener("resize", scheduleResizeDraw);
+
+      timeoutIds.forEach((id) => window.clearTimeout(id));
+
+      if ("cancelIdleCallback" in window) {
+        idleIds.forEach((id) => window.cancelIdleCallback(id));
       }
+
       if (resizeFrameRef.current) {
         window.cancelAnimationFrame(resizeFrameRef.current);
       }
-      video.pause();
+
+      framesRef.current = [];
       context?.revert();
     };
   }, [reduce]);
@@ -375,105 +392,83 @@ export default function ChefCraft() {
     <section
       id="chef"
       ref={sectionRef}
-      className="relative bg-[#040303] text-white"
+      className="relative h-[190vh] overflow-visible bg-[#040303] text-white md:h-[220vh] xl:h-[260vh]"
       aria-labelledby="chef-craft-title"
     >
-      <div
-        ref={pinRef}
-        className="relative flex h-screen min-h-[100dvh] items-center overflow-hidden bg-[#040303]"
-      >
+      <div className="sticky top-0 h-[100dvh] min-h-screen overflow-hidden bg-[#040303]">
         <img
-          src={CRAFT_FILM.poster}
+          ref={fallbackVisualRef}
+          src={getFrameSrc(0)}
           alt=""
           aria-hidden="true"
           loading="eager"
           decoding="async"
-          className="absolute inset-0 z-0 h-full w-full object-cover"
-        />
-
-        <video
-          ref={videoRef}
-          src={CRAFT_FILM.src}
-          poster={CRAFT_FILM.poster}
-          muted
-          playsInline
-          preload="auto"
-          aria-hidden="true"
-          className="absolute inset-0 z-[1] h-full w-full object-cover"
+          className="absolute inset-0 z-0 h-full w-full object-cover opacity-100 transition-opacity duration-500"
+          onError={(event) => {
+            event.currentTarget.src = FALLBACK_VISUAL;
+          }}
         />
 
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="absolute inset-0 z-[2] h-full w-full"
+          className="absolute inset-0 z-10 h-full w-full"
         />
 
-        <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-r from-black/42 via-black/8 to-black/34" />
-        <div className="pointer-events-none absolute inset-0 z-[4] bg-gradient-to-t from-black/30 via-transparent to-black/18" />
-        <div
-          ref={vignetteRef}
-          className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(circle_at_54%_48%,transparent_0%,rgba(0,0,0,0.16)_58%,rgba(0,0,0,0.78)_100%)]"
-        />
-        <div
-          ref={warmthRef}
-          className="pointer-events-none absolute inset-0 z-[6] bg-[radial-gradient(circle_at_68%_58%,rgba(201,162,91,0.3),transparent_34%),linear-gradient(90deg,rgba(74,20,24,0.2),transparent_42%,rgba(201,162,91,0.1))]"
-        />
+        <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-r from-black/36 via-black/10 to-black/28" />
+        <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/34 via-transparent to-black/16" />
+        <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(circle_at_52%_48%,transparent_0%,rgba(0,0,0,0.12)_60%,rgba(0,0,0,0.58)_100%)]" />
+        <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(circle_at_68%_58%,rgba(201,162,91,0.16),transparent_30%),linear-gradient(90deg,rgba(74,20,24,0.16),transparent_45%,rgba(201,162,91,0.08))]" />
 
-        <motion.div
+        <div
           ref={introRef}
-          initial={{ opacity: 0, y: 22 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.55 }}
-          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 mx-auto w-full max-w-7xl px-6"
+          className="pointer-events-none relative z-30 flex h-full items-center"
         >
-          <p className="mb-6 text-xs uppercase tracking-[0.35em] text-[#C9A25B]">
-            The Craft
+          <div className="mx-auto w-full max-w-7xl px-6 pb-10">
+            <p className="mb-5 text-xs uppercase tracking-[0.35em] text-[#C9A25B]">
+              The Craft
+            </p>
+
+            <h2
+              id="chef-craft-title"
+              className="max-w-2xl font-serif text-[clamp(4rem,8.6vw,8.4rem)] leading-[0.86]"
+            >
+              Fire.
+              <br />
+              Steel.
+              <br />
+              Precision.
+            </h2>
+
+            <p className="mt-7 max-w-md text-base leading-7 text-white/60 md:text-lg md:leading-8">
+              Open flame, steady hands, and a final pass of restraint before
+              the room ever sees the plate.
+            </p>
+          </div>
+        </div>
+
+        <div
+          ref={resultRef}
+          className="pointer-events-none absolute right-6 top-28 z-30 hidden max-w-xs text-right md:block"
+        >
+          <p className="text-[10px] uppercase tracking-[0.36em] text-[#C9A25B]">
+            The Result
           </p>
-
-          <h2
-            id="chef-craft-title"
-            className="max-w-3xl font-serif text-[clamp(4.7rem,11vw,11rem)] leading-[0.84]"
-          >
-            Fire.
-            <br />
-            Steel.
-            <br />
-            Precision.
-          </h2>
-
-          <p className="mt-8 max-w-xl text-lg leading-8 text-white/62">
-            Scroll to direct the kitchen film: the frame advances, reverses, and
-            rests with your movement.
+          <p className="mt-3 font-serif text-3xl leading-tight text-white">
+            Finished over fire.
           </p>
-        </motion.div>
+        </div>
 
-        <div className="pointer-events-none absolute bottom-8 left-6 right-6 z-20 md:bottom-10">
-          <div className="mx-auto flex max-w-7xl flex-col gap-5">
-            <div className="relative h-10">
-              {craftMarkers.map((marker, index) => (
-                <p
-                  key={marker.label}
-                  ref={(element) => {
-                    markerRefs.current[index] = element;
-                  }}
-                  className="absolute left-0 top-0 text-[10px] uppercase tracking-[0.32em] text-[#C9A25B]"
-                >
-                  {marker.label}
-                </p>
-              ))}
+        <div className="pointer-events-none absolute bottom-8 left-6 right-6 z-30 md:bottom-10">
+          <div className="mx-auto flex max-w-7xl items-center gap-4 text-[10px] uppercase tracking-[0.28em] text-white/42">
+            <span>Craft</span>
+            <div className="h-px flex-1 overflow-hidden bg-white/12">
+              <div
+                ref={progressFillRef}
+                className="h-full origin-left scale-x-0 bg-gradient-to-r from-[#C9A25B] via-[#F6D38B] to-[#C9A25B]"
+              />
             </div>
-
-            <div className="flex items-center gap-4 text-[10px] uppercase tracking-[0.28em] text-white/38">
-              <span>Craft</span>
-              <div className="h-px flex-1 overflow-hidden bg-white/12">
-                <div
-                  ref={progressFillRef}
-                  className="h-full origin-left scale-x-0 bg-gradient-to-r from-[#C9A25B] via-[#F6D38B] to-[#C9A25B]"
-                />
-              </div>
-              <span>Finished dish</span>
-            </div>
+            <span>Finished dish</span>
           </div>
         </div>
       </div>

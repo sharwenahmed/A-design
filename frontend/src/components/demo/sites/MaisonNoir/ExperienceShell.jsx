@@ -170,7 +170,7 @@ export default function ExperienceShell({ children, scenes = defaultScenes }) {
   }, [activeScene, setActiveScene]);
 
   return (
-    <div className="relative overflow-hidden bg-[#050505]">
+    <div className="relative overflow-clip bg-[#050505]">
       <motion.div
         style={{ scaleX: smoothProgress }}
         className="fixed left-0 top-0 z-[100000] h-px w-full origin-left bg-gradient-to-r from-transparent via-[#C9A25B] to-transparent"
