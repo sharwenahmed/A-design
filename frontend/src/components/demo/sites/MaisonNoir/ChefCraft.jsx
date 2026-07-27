@@ -104,15 +104,17 @@ export default function ChefCraft() {
   const sectionRef = useRef(null);
   const pinRef = useRef(null);
   const videoRef = useRef(null);
+  const canvasRef = useRef(null);
   const introRef = useRef(null);
   const progressFillRef = useRef(null);
   const vignetteRef = useRef(null);
   const warmthRef = useRef(null);
   const markerRefs = useRef([]);
   const durationRef = useRef(CRAFT_FILM.durationSeconds);
-  const targetTimeRef = useRef(0);
   const progressRef = useRef(0);
-  const tickerActiveRef = useRef(false);
+  const drawPendingRef = useRef(false);
+  const frameCallbackRef = useRef(null);
+  const resizeFrameRef = useRef(null);
   const reduce = useReducedMotion();
 
   useLayoutEffect(() => {
@@ -121,79 +123,121 @@ export default function ChefCraft() {
     const section = sectionRef.current;
     const pin = pinRef.current;
     const video = videoRef.current;
+    const canvas = canvasRef.current;
 
-    if (!section || !pin || !video) return undefined;
+    if (!section || !pin || !video || !canvas) return undefined;
 
     const clamp = gsap.utils.clamp(0, 1);
     let context;
+    const context2d = canvas.getContext("2d");
 
     const getScrollDistance = () => {
       const viewport = window.innerHeight || 800;
       const width = window.innerWidth || 1440;
 
-      if (width < 640) return Math.round(viewport * 2.35);
-      if (width < 1024) return Math.round(viewport * 2.75);
-      return Math.round(viewport * 3.2);
+      if (width < 640) return Math.round(viewport * 1.85);
+      if (width < 1024) return Math.round(viewport * 2.1);
+      return Math.round(viewport * 2.35);
     };
 
-    const setVideoTime = (time, immediate = false) => {
+    const drawVideoFrame = () => {
+      if (!context2d || !video.videoWidth || !video.videoHeight) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+
+      const videoRatio = video.videoWidth / video.videoHeight;
+      const canvasRatio = width / height;
+      let sourceWidth = video.videoWidth;
+      let sourceHeight = video.videoHeight;
+      let sourceX = 0;
+      let sourceY = 0;
+
+      if (videoRatio > canvasRatio) {
+        sourceWidth = video.videoHeight * canvasRatio;
+        sourceX = (video.videoWidth - sourceWidth) / 2;
+      } else {
+        sourceHeight = video.videoWidth / canvasRatio;
+        sourceY = (video.videoHeight - sourceHeight) / 2;
+      }
+
+      try {
+        context2d.drawImage(
+          video,
+          sourceX,
+          sourceY,
+          sourceWidth,
+          sourceHeight,
+          0,
+          0,
+          width,
+          height
+        );
+      } catch {
+        // Keep the last successfully drawn frame visible.
+      }
+    };
+
+    const scheduleFrameDraw = () => {
+      if (drawPendingRef.current || video.readyState < 2) return;
+
+      drawPendingRef.current = true;
+      const finishDraw = () => {
+        drawPendingRef.current = false;
+        frameCallbackRef.current = null;
+        drawVideoFrame();
+      };
+
+      frameCallbackRef.current = window.requestAnimationFrame(finishDraw);
+    };
+
+    const resizeCanvasFrame = () => {
+      if (resizeFrameRef.current) {
+        window.cancelAnimationFrame(resizeFrameRef.current);
+      }
+
+      resizeFrameRef.current = window.requestAnimationFrame(() => {
+        resizeFrameRef.current = null;
+        drawVideoFrame();
+      });
+    };
+
+    const setVideoTime = (time) => {
       const duration = durationRef.current;
 
       if (!Number.isFinite(duration) || duration <= 0) return;
 
       const safeTime = gsap.utils.clamp(0, Math.max(duration - 0.035, 0), time);
-      targetTimeRef.current = safeTime;
-
-      if (!immediate) return;
+      if (Math.abs((video.currentTime || 0) - safeTime) < 0.018) {
+        scheduleFrameDraw();
+        return;
+      }
 
       try {
         video.currentTime = safeTime;
       } catch {
         // Some browsers reject currentTime before the video can seek.
       }
+
+      scheduleFrameDraw();
     };
 
-    const syncVideoTarget = (progress, immediate = false) => {
+    const syncVideoTarget = (progress) => {
       const filmProgress = clamp(progress / VIDEO_COMPLETE_PROGRESS);
-      setVideoTime(durationRef.current * filmProgress, immediate);
-    };
-
-    const tickVideo = () => {
-      const duration = durationRef.current;
-
-      if (!Number.isFinite(duration) || duration <= 0) return;
-
-      const current = video.currentTime || 0;
-      const target = targetTimeRef.current;
-      const delta = target - current;
-
-      if (Math.abs(delta) < 0.018) {
-        if (Math.abs(delta) > 0.004) {
-          setVideoTime(target, true);
-        }
-        return;
-      }
-
-      setVideoTime(current + delta * 0.42, true);
-    };
-
-    const enableTicker = () => {
-      if (tickerActiveRef.current) return;
-      tickerActiveRef.current = true;
-      gsap.ticker.add(tickVideo);
-    };
-
-    const disableTicker = () => {
-      if (!tickerActiveRef.current) return;
-      tickerActiveRef.current = false;
-      gsap.ticker.remove(tickVideo);
+      setVideoTime(durationRef.current * filmProgress);
     };
 
     const syncVisuals = (progress) => {
       progressRef.current = progress;
       syncVideoTarget(progress);
 
-      const introFade = 1 - clamp((progress - 0.04) / 0.24);
+      const introFade = 1 - clamp((progress - 0.08) / 0.1);
       const finalFocus = clamp((progress - 0.82) / 0.18);
 
       if (introRef.current) {
@@ -211,13 +255,13 @@ export default function ChefCraft() {
 
       if (vignetteRef.current) {
         gsap.set(vignetteRef.current, {
-          opacity: 0.4 + finalFocus * 0.38,
+          opacity: 0.22 + finalFocus * 0.12,
         });
       }
 
       if (warmthRef.current) {
         gsap.set(warmthRef.current, {
-          opacity: finalFocus * 0.82,
+          opacity: finalFocus * 0.36,
         });
       }
 
@@ -239,13 +283,24 @@ export default function ChefCraft() {
       }
 
       video.pause();
-      syncVideoTarget(progressRef.current, true);
+      syncVideoTarget(progressRef.current);
+      scheduleFrameDraw();
+    };
+
+    const handleFrameReady = () => {
+      video.pause();
+      scheduleFrameDraw();
     };
 
     video.pause();
     video.defaultMuted = true;
     video.muted = true;
     video.addEventListener("loadedmetadata", handleLoadedMetadata);
+    video.addEventListener("loadeddata", handleFrameReady);
+    video.addEventListener("canplay", handleFrameReady);
+    video.addEventListener("seeked", handleFrameReady);
+    video.addEventListener("timeupdate", handleFrameReady);
+    window.addEventListener("resize", resizeCanvasFrame, { passive: true });
 
     if (video.readyState >= 1) {
       handleLoadedMetadata();
@@ -254,7 +309,7 @@ export default function ChefCraft() {
     context = gsap.context(() => {
       gsap.set(progressFillRef.current, { scaleX: 0, transformOrigin: "left center" });
       gsap.set(markerRefs.current.filter(Boolean), { autoAlpha: 0, y: 14 });
-      gsap.set(vignetteRef.current, { opacity: 0.4 });
+      gsap.set(vignetteRef.current, { opacity: 0.22 });
       gsap.set(warmthRef.current, { opacity: 0 });
 
       ScrollTrigger.create({
@@ -269,11 +324,11 @@ export default function ChefCraft() {
         invalidateOnRefresh: true,
         onEnter: () => {
           video.pause();
-          enableTicker();
+          scheduleFrameDraw();
         },
         onEnterBack: () => {
           video.pause();
-          enableTicker();
+          scheduleFrameDraw();
         },
         onUpdate: (self) => {
           video.pause();
@@ -281,22 +336,32 @@ export default function ChefCraft() {
         },
         onLeave: () => {
           syncVisuals(1);
-          syncVideoTarget(1, true);
+          syncVideoTarget(1);
           video.pause();
-          disableTicker();
+          scheduleFrameDraw();
         },
         onLeaveBack: () => {
           syncVisuals(0);
-          setVideoTime(0, true);
+          setVideoTime(0);
           video.pause();
-          disableTicker();
+          scheduleFrameDraw();
         },
       });
     }, section);
 
     return () => {
-      disableTicker();
       video.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      video.removeEventListener("loadeddata", handleFrameReady);
+      video.removeEventListener("canplay", handleFrameReady);
+      video.removeEventListener("seeked", handleFrameReady);
+      video.removeEventListener("timeupdate", handleFrameReady);
+      window.removeEventListener("resize", resizeCanvasFrame);
+      if (frameCallbackRef.current) {
+        window.cancelAnimationFrame(frameCallbackRef.current);
+      }
+      if (resizeFrameRef.current) {
+        window.cancelAnimationFrame(resizeFrameRef.current);
+      }
       video.pause();
       context?.revert();
     };
@@ -323,7 +388,7 @@ export default function ChefCraft() {
           aria-hidden="true"
           loading="eager"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-cover opacity-75"
+          className="absolute inset-0 z-0 h-full w-full object-cover"
         />
 
         <video
@@ -334,18 +399,24 @@ export default function ChefCraft() {
           playsInline
           preload="auto"
           aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 z-[1] h-full w-full object-cover"
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/84 via-black/22 to-black/62" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/18 to-black/54" />
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="absolute inset-0 z-[2] h-full w-full"
+        />
+
+        <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-r from-black/42 via-black/8 to-black/34" />
+        <div className="pointer-events-none absolute inset-0 z-[4] bg-gradient-to-t from-black/30 via-transparent to-black/18" />
         <div
           ref={vignetteRef}
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_48%,transparent_0%,rgba(0,0,0,0.36)_52%,rgba(0,0,0,0.95)_100%)]"
+          className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(circle_at_54%_48%,transparent_0%,rgba(0,0,0,0.16)_58%,rgba(0,0,0,0.78)_100%)]"
         />
         <div
           ref={warmthRef}
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_68%_58%,rgba(201,162,91,0.32),transparent_34%),linear-gradient(90deg,rgba(74,20,24,0.5),transparent_42%,rgba(201,162,91,0.16))]"
+          className="pointer-events-none absolute inset-0 z-[6] bg-[radial-gradient(circle_at_68%_58%,rgba(201,162,91,0.3),transparent_34%),linear-gradient(90deg,rgba(74,20,24,0.2),transparent_42%,rgba(201,162,91,0.1))]"
         />
 
         <motion.div
