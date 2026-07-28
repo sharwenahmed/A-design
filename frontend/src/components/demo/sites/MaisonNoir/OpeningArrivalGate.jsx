@@ -11,9 +11,15 @@ import { MAISON_SCROLL_LOCKS } from "./scroll/scrollChoreography";
 
 const OPENING_VIDEO_SRC = "/images/MaisonNoir/videos/hero/maison-noir-opening.mp4";
 const POSTER_SRC = "/images/MaisonNoir/branding/hero.webp";
+const MOBILE_OPENING_QUERY = "(max-width: 1023px), (pointer: coarse)";
 
 const wordmarkLetters = "MAISON NOIR".split("");
 const taglineWords = ["STEAKHOUSE", "•", "COCKTAILS", "•", "PRIVATE DINING"];
+
+function getPrefersMobileOpening() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia(MOBILE_OPENING_QUERY).matches;
+}
 
 function WordmarkLetter({ letter, index, progress, reduce }) {
   const isSpace = letter === " ";
@@ -333,6 +339,7 @@ export default function OpeningArrivalGate() {
   const reduce = useReducedMotion();
   const { lockScroll, scrollTo, unlockScroll } = useMaisonScroll();
   const [hasCompleted, setHasCompleted] = useState(false);
+  const [useFastMobileGate, setUseFastMobileGate] = useState(getPrefersMobileOpening);
 
   const rawProgress = useMotionValue(0);
 
@@ -398,7 +405,7 @@ export default function OpeningArrivalGate() {
         behavior: "auto",
       });
 
-      const resistance = 3350;
+      const resistance = useFastMobileGate ? 1150 : 3350;
 
       const nextProgress = Math.min(
         Math.max(progressRef.current + delta / resistance, 0),
@@ -422,10 +429,13 @@ export default function OpeningArrivalGate() {
       hasCompleted,
       rawProgress,
       releaseArrivalScrollLock,
+      useFastMobileGate,
     ]
   );
 
   useEffect(() => {
+    if (reduce) return undefined;
+
     const isAtGate = () => {
       const section = sectionRef.current;
       if (!section || hasCompleted) return false;
@@ -508,7 +518,46 @@ export default function OpeningArrivalGate() {
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [hasCompleted, releaseArrivalScrollLock, updateGateProgress]);
+  }, [hasCompleted, reduce, releaseArrivalScrollLock, updateGateProgress]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+
+    const mediaQuery = window.matchMedia(MOBILE_OPENING_QUERY);
+    const syncMobileGate = () => setUseFastMobileGate(mediaQuery.matches);
+
+    syncMobileGate();
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", syncMobileGate);
+      return () => mediaQuery.removeEventListener("change", syncMobileGate);
+    }
+
+    mediaQuery.addListener(syncMobileGate);
+    return () => mediaQuery.removeListener(syncMobileGate);
+  }, []);
+
+  useEffect(() => {
+    if (!reduce || hasCompleted) return undefined;
+
+    setHasCompleted(true);
+    progressRef.current = 1;
+    rawProgress.set(1);
+    releaseArrivalScrollLock();
+
+    const timer = window.setTimeout(() => {
+      const hero = document.getElementById("top");
+
+      if (hero) {
+        scrollTo(hero, {
+          behavior: "auto",
+          offset: 0,
+        });
+      }
+    }, 180);
+
+    return () => window.clearTimeout(timer);
+  }, [hasCompleted, rawProgress, reduce, releaseArrivalScrollLock, scrollTo]);
 
   const roomOpacity = useTransform(cinematicProgress, [0, 1], [1, 1]);
 
@@ -644,9 +693,9 @@ export default function OpeningArrivalGate() {
     <section
       ref={sectionRef}
       aria-label="Maison Noir logo assembly"
-      className="relative z-40 h-screen bg-[#050404]"
+      className="relative z-40 h-[100dvh] min-h-[100svh] bg-[#050404] lg:h-screen lg:min-h-0"
     >
-      <div className="sticky top-0 h-screen overflow-hidden bg-[#050404]">
+      <div className="sticky top-0 h-[100dvh] min-h-[100svh] overflow-hidden bg-[#050404] lg:h-screen lg:min-h-0">
         <motion.video
           autoPlay
           muted

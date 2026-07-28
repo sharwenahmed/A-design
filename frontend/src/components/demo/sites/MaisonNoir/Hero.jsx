@@ -10,17 +10,28 @@ import { ArrowDown, ArrowUpRight, Star } from "lucide-react";
 import { useMaisonScroll } from "./scroll/MaisonScrollDirector";
 import { MAISON_SCROLL_LOCKS } from "./scroll/scrollChoreography";
 
+const MOBILE_HERO_QUERY = "(max-width: 1023px), (pointer: coarse)";
+
+function getPrefersNativeMobileHero() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia(MOBILE_HERO_QUERY).matches;
+}
+
 export default function Hero() {
   const sectionRef = useRef(null);
   const touchStartYRef = useRef(null);
   const progressRef = useRef(0);
   const releaseScrollLockRef = useRef(null);
+  const mobileRevealTimerRef = useRef(null);
 
   const reduce = useReducedMotion();
   const { lockScroll, unlockScroll } = useMaisonScroll();
 
   const [hasCompleted, setHasCompleted] = useState(false);
   const [heroInView, setHeroInView] = useState(true);
+  const [useNativeMobileScroll, setUseNativeMobileScroll] = useState(
+    getPrefersNativeMobileHero
+  );
   const atmosphereActive = !reduce && heroInView;
 
   const rawProgress = useMotionValue(0);
@@ -99,8 +110,25 @@ export default function Hero() {
     ]
   );
 
+  const revealNativeMobileHero = useCallback(() => {
+    if (!useNativeMobileScroll || reduce || progressRef.current >= 1) return;
+
+    releaseHeroScrollLock();
+
+    if (mobileRevealTimerRef.current) {
+      window.clearTimeout(mobileRevealTimerRef.current);
+    }
+
+    mobileRevealTimerRef.current = window.setTimeout(() => {
+      progressRef.current = 1;
+      rawProgress.set(1);
+      setHasCompleted(true);
+      mobileRevealTimerRef.current = null;
+    }, 120);
+  }, [rawProgress, reduce, releaseHeroScrollLock, useNativeMobileScroll]);
+
   useEffect(() => {
-    if (reduce || hasCompleted) return;
+    if (reduce || hasCompleted || useNativeMobileScroll) return undefined;
 
     const isAtHeroGate = () => {
       const section = sectionRef.current;
@@ -180,7 +208,13 @@ export default function Hero() {
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [hasCompleted, reduce, releaseHeroScrollLock, updateHeroProgress]);
+  }, [
+    hasCompleted,
+    reduce,
+    releaseHeroScrollLock,
+    updateHeroProgress,
+    useNativeMobileScroll,
+  ]);
 
   const heroScale = useTransform(heroProgress, [0, 0.5, 1], [1.24, 1.1, 1.03]);
   const heroY = useTransform(heroProgress, [0, 1], [0, 34]);
@@ -263,11 +297,38 @@ export default function Hero() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+
+    const mediaQuery = window.matchMedia(MOBILE_HERO_QUERY);
+    const syncNativeMobileScroll = () => setUseNativeMobileScroll(mediaQuery.matches);
+
+    syncNativeMobileScroll();
+
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener("change", syncNativeMobileScroll);
+      return () => mediaQuery.removeEventListener("change", syncNativeMobileScroll);
+    }
+
+    mediaQuery.addListener(syncNativeMobileScroll);
+    return () => mediaQuery.removeListener(syncNativeMobileScroll);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mobileRevealTimerRef.current) {
+        window.clearTimeout(mobileRevealTimerRef.current);
+      }
+    };
+  }, []);
+
   return (
-    <section
+    <motion.section
       id="top"
       ref={sectionRef}
-      className="relative h-screen overflow-hidden bg-[#050302]"
+      onViewportEnter={revealNativeMobileHero}
+      viewport={{ amount: 0.32, margin: "0px" }}
+      className="relative min-h-[100svh] overflow-hidden bg-[#050302] lg:h-screen lg:min-h-0"
     >
       {/* Scroll progress line */}
       <motion.div
@@ -295,7 +356,7 @@ export default function Hero() {
           fetchPriority="high"
           decoding="async"
           alt="Luxury steak dinner at Maison Noir"
-          className="absolute inset-0 h-full w-full object-cover object-[55%_64%] opacity-100"
+          className="absolute inset-0 h-full w-full scale-[1.08] object-cover object-[52%_58%] opacity-100 sm:scale-[1.04] sm:object-[54%_61%] lg:scale-100 lg:object-[55%_64%]"
         />
       </motion.div>
 
@@ -446,16 +507,16 @@ export default function Hero() {
                 opacity: contentOpacity,
               }
         }
-        className="absolute inset-0 z-10 flex flex-col items-center justify-center px-5 pb-16 pt-24 text-center sm:px-6 lg:pb-12"
+        className="relative z-10 flex min-h-[100svh] flex-col items-center justify-center px-5 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-[calc(5.25rem+env(safe-area-inset-top))] text-center sm:px-6 sm:pb-20 sm:pt-24 lg:absolute lg:inset-0 lg:min-h-0 lg:pb-12 lg:pt-24"
       >
         <motion.p
           style={reduce ? undefined : { opacity: eyebrowOpacity, y: eyebrowY }}
-          className="mb-6 text-[11px] uppercase tracking-[0.52em] text-[#C9A25B] sm:text-xs"
+          className="mb-4 text-[11px] uppercase tracking-[0.52em] text-[#C9A25B] sm:mb-6 sm:text-xs"
         >
           Maison Noir
         </motion.p>
 
-        <h1 className="max-w-6xl font-serif text-[3.85rem] leading-[0.84] tracking-[-0.06em] text-white min-[390px]:text-[4.4rem] sm:text-[6.2rem] lg:text-[8.1rem]">
+        <h1 className="max-w-[min(100%,42rem)] font-serif text-[clamp(3.15rem,14vw,4rem)] leading-[0.86] tracking-[-0.055em] text-white sm:text-[clamp(5.2rem,12vw,6.2rem)] lg:max-w-6xl lg:text-[8.1rem] lg:leading-[0.84] lg:tracking-[-0.06em]">
           <motion.span
             style={
               reduce
@@ -501,18 +562,18 @@ export default function Hero() {
 
         <motion.p
           style={reduce ? undefined : { opacity: paragraphOpacity, y: paragraphY }}
-          className="mt-7 max-w-2xl text-sm uppercase leading-relaxed tracking-[0.18em] text-white/78 sm:text-base"
+          className="mt-5 max-w-[30rem] text-[0.72rem] uppercase leading-[1.65] tracking-[0.14em] text-white/78 sm:mt-7 sm:max-w-2xl sm:text-base sm:leading-relaxed sm:tracking-[0.18em]"
         >
           Fire, cellar, atmosphere, and a table prepared for the night ahead.
         </motion.p>
 
         <motion.div
           style={reduce ? undefined : { opacity: ctaOpacity, y: ctaY }}
-          className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row"
+          className="mt-6 flex w-full flex-col items-center justify-center gap-3 sm:mt-9 sm:w-auto sm:flex-row sm:gap-4"
         >
           <a
             href="#reserve"
-            className="group inline-flex items-center justify-center gap-3 rounded-full border border-[#C9A25B]/70 bg-[#C9A25B] px-8 py-4 text-black shadow-[0_0_65px_-24px_rgba(201,162,91,1)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#d8b36a] hover:shadow-[0_0_80px_-20px_rgba(201,162,91,1)]"
+            className="group inline-flex min-h-12 w-full max-w-[17rem] items-center justify-center gap-3 rounded-full border border-[#C9A25B]/70 bg-[#C9A25B] px-6 py-3.5 text-sm text-black shadow-[0_0_65px_-24px_rgba(201,162,91,1)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#d8b36a] hover:shadow-[0_0_80px_-20px_rgba(201,162,91,1)] sm:w-auto sm:max-w-none sm:px-8 sm:py-4 sm:text-base"
           >
             Reserve the Evening
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -520,7 +581,7 @@ export default function Hero() {
 
           <a
             href="#full-menu"
-            className="group inline-flex items-center justify-center gap-3 rounded-full border border-white/12 bg-black/32 px-8 py-4 text-[#C9A25B] backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-[#C9A25B]/70 hover:bg-black/48"
+            className="group inline-flex min-h-12 w-full max-w-[17rem] items-center justify-center gap-3 rounded-full border border-white/12 bg-black/32 px-6 py-3.5 text-sm text-[#C9A25B] backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-[#C9A25B]/70 hover:bg-black/48 sm:w-auto sm:max-w-none sm:px-8 sm:py-4 sm:text-base"
           >
             Explore the Menu
             <ArrowDown className="h-4 w-4 transition-transform group-hover:translate-y-0.5" />
@@ -529,7 +590,7 @@ export default function Hero() {
 
         <motion.div
           style={reduce ? undefined : { opacity: statsOpacity, y: statsY }}
-          className="mt-8 flex flex-row flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-white/70"
+          className="mt-5 flex flex-row flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-white/70 sm:mt-8 sm:text-sm"
         >
           <span className="inline-flex items-center gap-1.5">
             <Star className="h-4 w-4 fill-[#C9A25B] text-[#C9A25B]" />
@@ -549,7 +610,7 @@ export default function Hero() {
       {/* Scroll cue */}
       <motion.div
         style={reduce ? undefined : { opacity: scrollCueOpacity, y: scrollCueY }}
-        className="absolute bottom-9 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 text-[#C9A25B]"
+        className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 text-[#C9A25B] sm:bottom-9"
       >
         <motion.div
           animate={reduce ? {} : { y: [0, 7, 0] }}
@@ -563,6 +624,6 @@ export default function Hero() {
           Enter
         </span>
       </motion.div>
-    </section>
+    </motion.section>
   );
 }
