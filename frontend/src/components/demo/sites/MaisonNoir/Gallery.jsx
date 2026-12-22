@@ -160,7 +160,7 @@ function RevealImage({ src, alt, label, title, className = "", index = 0 }) {
               onEnter: () => {
                 const light = galleryChapterLights[index] || galleryChapterLights[0];
 
-                gsap.to(document.documentElement, {
+                gsap.to(document.querySelector(".maison-living-atmosphere"), {
                   "--mn-light-x": light.lightX,
                   "--mn-light-y": light.lightY,
                   "--mn-amber": light.amber,
@@ -174,7 +174,7 @@ function RevealImage({ src, alt, label, title, className = "", index = 0 }) {
               onEnterBack: () => {
                 const light = galleryChapterLights[index] || galleryChapterLights[0];
 
-                gsap.to(document.documentElement, {
+                gsap.to(document.querySelector(".maison-living-atmosphere"), {
                   "--mn-light-x": light.lightX,
                   "--mn-light-y": light.lightY,
                   "--mn-amber": light.amber,

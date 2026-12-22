@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import gsap from "gsap";
+import useVisibleEffects from "./experience/useVisibleEffects";
 import { useMaisonScroll } from "./scroll/MaisonScrollDirector";
 import { MAISON_SCROLL_LOCKS } from "./scroll/scrollChoreography";
 
@@ -41,51 +42,35 @@ const dishes = [
   },
 ];
 
-function LetterReveal({
-  text,
-  className = "",
-  delay = 0,
-  stagger = 0.045,
-  cycleDuration = 5.8,
-}) {
+function LetterReveal({ text, className = "", delay = 0, stagger = 0.045 }) {
   const reduce = useReducedMotion();
-  const characters = text.split("");
-
-  if (reduce) {
-    return (
-      <span className={className} aria-label={text}>
-        {text}
-      </span>
-    );
-  }
-
+  if (reduce) return <span className={className}>{text}</span>;
   return (
-    <span className={className} aria-label={text}>
-      {characters.map((char, index) => (
+    <motion.span
+      className={className}
+      aria-label={text}
+      initial="waiting"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.12 }}
+      variants={{
+        waiting: {},
+        visible: { transition: { delayChildren: Math.min(delay, 0.18), staggerChildren: Math.min(stagger, 0.015) } },
+      }}
+    >
+      {text.split("").map((char, index) => (
         <motion.span
-          key={`${char}-${index}`}
-          initial={{
-            opacity: 0,
-            y: 36,
-          }}
-          animate={{
-            opacity: [0, 1, 1, 0],
-            y: [36, 0, 0, -12],
-          }}
-          transition={{
-            duration: cycleDuration,
-            delay: delay + index * stagger,
-            repeat: Infinity,
-            repeatDelay: 0.45,
-            times: [0, 0.2, 0.76, 1],
-            ease: [0.22, 1, 0.36, 1],
+          key={index}
+          aria-hidden="true"
+          variants={{
+            waiting: { opacity: 0.65, y: 12 },
+            visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } },
           }}
           className="inline-block whitespace-pre"
         >
           {char}
         </motion.span>
       ))}
-    </span>
+    </motion.span>
   );
 }
 
@@ -147,15 +132,31 @@ export default function SignatureMenu() {
   const reduce = useReducedMotion();
   const { lockScroll, unlockScroll } = useMaisonScroll();
 
+  const nativeSignatureScroll = true;
+  const dishInView = useVisibleEffects(dishChapterRef, "0px", 0.15);
+  const signatureInView = useVisibleEffects(sectionRef, "80px 0px", 0);
+
   const dish = dishes[active];
-  const showIntroChapter = reduce || stage === SIGNATURE_STAGE.INTRO;
+  const showIntroChapter =
+    nativeSignatureScroll || reduce || stage === SIGNATURE_STAGE.INTRO;
+
   const showDishChapter =
+    nativeSignatureScroll ||
     reduce ||
     (stage !== SIGNATURE_STAGE.INTRO && stage !== SIGNATURE_STAGE.COMPLETE);
-  const isExiting = stage === SIGNATURE_STAGE.EXITING;
+
+  const isExiting =
+    !nativeSignatureScroll && stage === SIGNATURE_STAGE.EXITING;
 
   useEffect(() => {
-    if (reduce || isPaused || isReserving || !showDishChapter || isExiting) {
+    if (
+      reduce ||
+      isPaused ||
+      isReserving ||
+      !showDishChapter ||
+      isExiting ||
+      (nativeSignatureScroll && !dishInView)
+    ) {
       return undefined;
     }
 
@@ -169,7 +170,7 @@ export default function SignatureMenu() {
         intervalRef.current = null;
       }
     };
-  }, [isExiting, isPaused, isReserving, reduce, showDishChapter]);
+  }, [isExiting, isPaused, isReserving, reduce, showDishChapter, nativeSignatureScroll, dishInView]);
 
   const resetInputIntent = React.useCallback(() => {
     wheelIntentRef.current = 0;
@@ -466,6 +467,8 @@ export default function SignatureMenu() {
         intervalRef.current = null;
       }
 
+      if (nativeSignatureScroll) return;
+
       if (stageRef.current === SIGNATURE_STAGE.INTRO) {
         stageRef.current = SIGNATURE_STAGE.RIBEYE;
         setStage(SIGNATURE_STAGE.RIBEYE);
@@ -474,7 +477,7 @@ export default function SignatureMenu() {
 
       viewGateCompleteRef.current = false;
     },
-    [markSignatureStage, resetInputIntent]
+    [markSignatureStage, resetInputIntent, nativeSignatureScroll]
   );
 
   const releaseForAnchorNavigation = React.useCallback(() => {
@@ -508,6 +511,13 @@ export default function SignatureMenu() {
   useEffect(() => {
     const hydrateInitialStage = () => {
       measureSignature();
+
+      if (nativeSignatureScroll) {
+        viewGateActiveRef.current = false;
+        viewGateCompleteRef.current = true;
+        markSignatureReadyForRunway();
+        return;
+      }
 
       if (reduce) {
         completeSignatureExperience();
@@ -559,13 +569,15 @@ export default function SignatureMenu() {
   }, [
     completeSignatureExperience,
     markSignatureStage,
+    markSignatureReadyForRunway,
     measureSignature,
+    nativeSignatureScroll,
     reduce,
     releaseSignatureScrollLock,
   ]);
 
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce || nativeSignatureScroll) return undefined;
 
     const ctx = gsap.context(() => {
       if (stage === SIGNATURE_STAGE.INTRO && introRef.current) {
@@ -613,7 +625,7 @@ export default function SignatureMenu() {
     }, sectionRef);
 
     return () => ctx.revert();
-  }, [reduce, stage]);
+  }, [reduce, stage, nativeSignatureScroll]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(measureSignature);
@@ -622,7 +634,7 @@ export default function SignatureMenu() {
   }, [measureSignature, stage]);
 
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce || nativeSignatureScroll) return undefined;
 
     const managedSelectors =
       "input, textarea, select, [contenteditable='true'], [role='dialog'], [data-lenis-prevent], [data-maison-scroll-prevent]";
@@ -831,6 +843,7 @@ export default function SignatureMenu() {
     lockToSignature,
     markSignatureStage,
     measureSignature,
+    nativeSignatureScroll,
     reduce,
   ]);
 
@@ -838,7 +851,7 @@ export default function SignatureMenu() {
     <section
       id="menu"
       ref={sectionRef}
-      className="relative isolate overflow-hidden border-t border-white/10 bg-[#060403] px-6 py-16 md:py-20 lg:min-h-screen lg:py-14"
+      className="relative isolate overflow-hidden scroll-mt-24 border-t border-white/10 bg-[#060403] px-6 py-16 md:scroll-mt-28 md:py-20 lg:min-h-screen lg:py-14"
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(201,162,91,0.08),transparent_42%)]" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_82%,rgba(74,20,24,0.28),transparent_38%)]" />
@@ -847,17 +860,17 @@ export default function SignatureMenu() {
       <motion.div
         className="pointer-events-none absolute left-[-20%] top-[18%] h-80 w-[140%] rotate-[-12deg] bg-gradient-to-r from-transparent via-[#C9A25B]/8 to-transparent blur-2xl"
         animate={
-          reduce
-            ? {}
+          reduce || !signatureInView
+            ? { x: 0, opacity: 0.2 }
             : {
                 x: ["-18%", "18%", "-18%"],
                 opacity: [0.12, 0.32, 0.12],
               }
         }
-        transition={{ duration: 13, repeat: Infinity, ease: "easeInOut" }}
+        transition={{ duration: signatureInView ? 13 : 0, repeat: signatureInView && !reduce ? Infinity : 0, ease: "easeInOut" }}
       />
 
-      {!reduce &&
+      {!reduce && signatureInView &&
         emberParticles.map((particle) => (
           <motion.span
             key={particle.id}
@@ -887,7 +900,11 @@ export default function SignatureMenu() {
               animate={reduce ? {} : { opacity: 1 }}
               exit={reduce ? {} : { opacity: 0, y: -26, scale: 0.985 }}
               transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-0 mx-auto mb-14 max-w-5xl text-center md:mb-20 lg:mb-24"
+              className={`relative z-0 mx-auto mb-14 max-w-5xl text-center md:mb-20 lg:mb-24 ${
+                nativeSignatureScroll
+                  ? "flex min-h-[calc(100svh-8rem)] flex-col justify-center md:min-h-[calc(100svh-10rem)] lg:min-h-[calc(100svh-7rem)]"
+                  : ""
+              }`}
             >
               <p className="mb-7 text-xs uppercase tracking-[0.56em] text-[#C9A25B]">
                 <LetterReveal
@@ -1087,10 +1104,10 @@ export default function SignatureMenu() {
             className="relative z-30 order-1 lg:order-2 lg:col-span-7"
           >
             <motion.div
-              initial={reduce ? false : { opacity: 0, y: 60, scale: 0.96 }}
+              initial={reduce ? false : { opacity: 0.85, y: 12, scale: 0.99 }}
               whileInView={reduce ? {} : { opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, amount: 0.45 }}
-              transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="relative z-30"
             >
               <motion.div
@@ -1143,15 +1160,15 @@ export default function SignatureMenu() {
                       loading="lazy"
                       decoding="async"
                       animate={
-                        reduce
-                          ? {}
+                        reduce || !dishInView
+                          ? { scale: 1.015 }
                           : {
                               scale: [1.015, 1.035, 1.015],
                             }
                       }
                       transition={{
-                        duration: 6.5,
-                        repeat: Infinity,
+                        duration: dishInView ? 6.5 : 0,
+                        repeat: dishInView && !reduce ? Infinity : 0,
                         ease: "easeInOut",
                       }}
                       className="aspect-[4/5] max-h-[58vh] w-full object-cover opacity-95 sm:aspect-[16/10]"
@@ -1177,7 +1194,7 @@ export default function SignatureMenu() {
                   className="pointer-events-none absolute inset-y-0 left-[-40%] z-40 w-[48%] rotate-[13deg] bg-gradient-to-r from-transparent via-white/18 to-transparent blur-xl"
                 />
 
-                {!reduce && (
+                {!reduce && dishInView && (
                   <>
                     <motion.div
                       className="pointer-events-none absolute left-[18%] top-[18%] z-30 h-40 w-24 rounded-full bg-white/10 blur-3xl"

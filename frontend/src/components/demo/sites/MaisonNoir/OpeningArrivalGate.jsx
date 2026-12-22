@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   motion,
-  useMotionValue,
   useReducedMotion,
-  useSpring,
+  animate,
+  useMotionValue,
   useTransform,
 } from "framer-motion";
 import { useMaisonScroll } from "./scroll/MaisonScrollDirector";
@@ -25,8 +25,8 @@ function WordmarkLetter({ letter, index, progress, reduce }) {
   const startY = index % 2 === 0 ? 18 : -18;
   const startRotate = index % 2 === 0 ? -2.5 : 2.5;
 
-  const start = 0.22 + index * 0.01;
-  const end = 0.48 + index * 0.01;
+  const start = 0.20 + index * 0.008;
+  const end = 0.60 + index * 0.008;
 
   const letterX = useTransform(progress, [start, end], [startX, 0]);
   const letterY = useTransform(progress, [start, end], [startY, 0]);
@@ -36,12 +36,6 @@ function WordmarkLetter({ letter, index, progress, reduce }) {
     progress,
     [0.1, start, end],
     [isSpace ? 0 : 0.12, isSpace ? 0 : 0.38, isSpace ? 0 : 1]
-  );
-
-  const letterFilter = useTransform(
-    progress,
-    [start, end],
-    ["blur(7px)", "blur(0px)"]
   );
 
   return (
@@ -54,7 +48,6 @@ function WordmarkLetter({ letter, index, progress, reduce }) {
               y: letterY,
               rotate: letterRotate,
               opacity: letterOpacity,
-              filter: letterFilter,
             }
       }
       className={isSpace ? "inline-block w-[0.28em] shrink-0" : "inline-block shrink-0"}
@@ -325,190 +318,236 @@ function PremiumMonogram({ progress, reduce }) {
 
 export default function OpeningArrivalGate() {
   const sectionRef = useRef(null);
-  const releaseTimerRef = useRef(null);
-  const touchStartYRef = useRef(null);
-  const progressRef = useRef(0);
-  const releaseScrollLockRef = useRef(null);
-
-  const reduce = useReducedMotion();
-  const { lockScroll, scrollTo, unlockScroll } = useMaisonScroll();
-  const [hasCompleted, setHasCompleted] = useState(false);
-
-  const rawProgress = useMotionValue(0);
-
-  const cinematicProgress = useSpring(rawProgress, {
-    stiffness: 34,
-    damping: 24,
-    mass: 1.65,
-  });
-
-  const releaseArrivalScrollLock = useCallback(() => {
-    if (releaseScrollLockRef.current) {
-      releaseScrollLockRef.current();
-      releaseScrollLockRef.current = null;
-      return;
-    }
-
-    unlockScroll(MAISON_SCROLL_LOCKS.openingArrival);
-  }, [unlockScroll]);
-
-  const engageArrivalScrollLock = useCallback(() => {
-    if (releaseScrollLockRef.current) return;
-    releaseScrollLockRef.current = lockScroll(MAISON_SCROLL_LOCKS.openingArrival);
-  }, [lockScroll]);
-
-  const completeArrival = useCallback(() => {
-    setHasCompleted(true);
-    progressRef.current = 1;
-    rawProgress.set(1);
-
-    if (releaseTimerRef.current) {
-      window.clearTimeout(releaseTimerRef.current);
-    }
-
-    releaseTimerRef.current = window.setTimeout(() => {
-      const hero = document.getElementById("top");
-
-      if (hero) {
-        scrollTo(hero, {
-          behavior: "smooth",
-          offset: 0,
-          duration: 0.95,
-        });
-      }
-
-      releaseArrivalScrollLock();
-    }, 620);
-  }, [rawProgress, releaseArrivalScrollLock, scrollTo]);
-
-  const updateGateProgress = useCallback(
-    (delta) => {
-      if (hasCompleted) return;
-
-      const section = sectionRef.current;
-      if (!section) return;
-
-      engageArrivalScrollLock();
-
-      const rect = section.getBoundingClientRect();
-      const targetY = window.scrollY + rect.top;
-
-      window.scrollTo({
-        top: targetY,
-        behavior: "auto",
-      });
-
-      const resistance = 3350;
-
-      const nextProgress = Math.min(
-        Math.max(progressRef.current + delta / resistance, 0),
-        1
-      );
-
-      progressRef.current = nextProgress;
-      rawProgress.set(nextProgress);
-
-      if (nextProgress <= 0.001 && delta < 0) {
-        releaseArrivalScrollLock();
-      }
-
-      if (nextProgress >= 0.995) {
-        completeArrival();
-      }
-    },
-    [
-      completeArrival,
-      engageArrivalScrollLock,
-      hasCompleted,
-      rawProgress,
-      releaseArrivalScrollLock,
-    ]
-  );
+  const openingVideoRef = useRef(null);
 
   useEffect(() => {
-    const isAtGate = () => {
-      const section = sectionRef.current;
-      if (!section || hasCompleted) return false;
+    const video = openingVideoRef.current;
+    if (!video) return;
 
-      const rect = section.getBoundingClientRect();
+    let isVisible = false;
 
-      return (
-        rect.top <= window.innerHeight * 0.86 &&
-        rect.bottom >= window.innerHeight * 0.18
+    const syncPlayback = () => {
+      if (isVisible && !document.hidden) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    };
+
+    let observer;
+
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          isVisible = entry.intersectionRatio >= 0.05;
+          syncPlayback();
+        },
+        { threshold: [0, 0.05] }
+      );
+
+      observer.observe(video);
+    } else {
+      isVisible = true;
+      syncPlayback();
+    }
+
+    document.addEventListener("visibilitychange", syncPlayback);
+
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", syncPlayback);
+      video.pause();
+    };
+  }, []);
+  const reduce = useReducedMotion();
+
+  const cinematicProgress = useMotionValue(0);
+  const { lockScroll } = useMaisonScroll();
+
+  useEffect(() => {
+    if (reduce) return;
+
+    let played = false;
+    let running = false;
+    let leftOpening = false;
+    let animation;
+    let timer;
+    let release;
+    let touchY = null;
+
+    const excluded = "input, textarea, select, [contenteditable], [role='dialog'], [data-maison-scroll-prevent], [data-lenis-prevent]";
+
+    const consume = (event) => {
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+
+    const stopIntercepting = () => {
+      window.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+
+    const finish = (completed) => {
+      if (!running) return;
+
+      running = false;
+
+      animation?.stop();
+      window.clearTimeout(timer);
+
+      stopIntercepting();
+
+      release?.();
+      release = null;
+
+      cinematicProgress.set(completed ? 1 : 0.78);
+
+      if (leftOpening) {
+        cinematicProgress.set(0.78);
+      }
+    };
+
+    const begin = (event) => {
+      if (played) return;
+
+      const rect = sectionRef.current?.getBoundingClientRect();
+
+      if (
+        !rect ||
+        rect.top > window.innerHeight * 0.2 ||
+        rect.bottom < window.innerHeight * 0.65
+      ) return;
+
+      consume(event);
+
+      played = true;
+      running = true;
+
+      release = lockScroll(MAISON_SCROLL_LOCKS.openingArrival);
+
+      timer = window.setTimeout(() => finish(true), 3000);
+
+      animation = animate(
+        cinematicProgress,
+        1,
+        {
+          duration: 2.2,
+          ease: "easeInOut",
+
+          onComplete: () => finish(true),
+        }
       );
     };
 
-    const handleWheel = (event) => {
-      if (!isAtGate()) return;
+    const onWheel = (event) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.target?.closest?.(excluded)
+      ) return;
 
-      const scrollingForward = event.deltaY > 0;
-      const alreadyStarted = progressRef.current > 0;
+      if (running) return consume(event);
+      if (event.deltaY > 0) begin(event);
+    };
 
-      if (scrollingForward || alreadyStarted) {
-        event.preventDefault();
-        updateGateProgress(event.deltaY);
+    const onTouchStart = (event) => {
+      touchY = event.touches.length === 1
+        ? event.touches[0].clientY
+        : null;
+    };
+
+    const onTouchMove = (event) => {
+      if (
+        event.touches.length !== 1 ||
+        event.target?.closest?.(excluded)
+      ) return;
+
+      if (running) return consume(event);
+
+      if (
+        touchY !== null &&
+        touchY - event.touches[0].clientY > 3
+      ) begin(event);
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && running) return finish(false);
+
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.activeElement?.closest?.(excluded + ", a, button")
+      ) return;
+
+      const forward =
+        ["ArrowDown", "PageDown", "End"].includes(event.key) ||
+        (event.key === " " && !event.shiftKey);
+
+      const backward =
+        ["ArrowUp", "PageUp", "Home"].includes(event.key) ||
+        (event.key === " " && event.shiftKey);
+
+      if (running && (forward || backward)) return consume(event);
+      if (forward) begin(event);
+    };
+
+    const onClick = (event) => {
+      if (running && event.target?.closest?.("a, button")) {
+        finish(false);
       }
     };
 
-    const handleTouchStart = (event) => {
-      touchStartYRef.current = event.touches[0]?.clientY ?? null;
+    const onVisibility = () => {
+      if (document.hidden && running) finish(false);
     };
 
-    const handleTouchMove = (event) => {
-      if (!isAtGate()) return;
+    const observer = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(([entry]) => {
+          if (played && entry.intersectionRatio === 0) {
+            leftOpening = true;
 
-      const currentY = event.touches[0]?.clientY ?? null;
-      const startY = touchStartYRef.current;
+            if (!running) {
+              cinematicProgress.set(0.78);
+            }
+          }
+        }, { threshold: [0, 0.05] })
+      : null;
 
-      if (currentY === null || startY === null) return;
+    if (sectionRef.current) observer?.observe(sectionRef.current);
 
-      const delta = startY - currentY;
-      const scrollingForward = delta > 0;
-      const alreadyStarted = progressRef.current > 0;
+    window.addEventListener("wheel", onWheel, {
+      capture: true, passive: false
+    });
 
-      if (scrollingForward || alreadyStarted) {
-        event.preventDefault();
-        updateGateProgress(delta * 3.4);
-      }
+    window.addEventListener("touchstart", onTouchStart, {
+      capture: true, passive: true
+    });
 
-      touchStartYRef.current = currentY;
-    };
+    window.addEventListener("touchmove", onTouchMove, {
+      capture: true, passive: false
+    });
 
-    const handleKeyDown = (event) => {
-      if (!isAtGate()) return;
-
-      const forwardKeys = ["ArrowDown", "PageDown", " ", "End"];
-      const backwardKeys = ["ArrowUp", "PageUp", "Home"];
-
-      if (forwardKeys.includes(event.key)) {
-        event.preventDefault();
-        updateGateProgress(420);
-      }
-
-      if (backwardKeys.includes(event.key) && progressRef.current > 0) {
-        event.preventDefault();
-        updateGateProgress(-420);
-      }
-    };
-
-    window.addEventListener("wheel", handleWheel, { passive: false });
-    window.addEventListener("touchstart", handleTouchStart, { passive: true });
-    window.addEventListener("touchmove", handleTouchMove, { passive: false });
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("click", onClick, true);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      releaseArrivalScrollLock();
+      observer?.disconnect();
+      animation?.stop();
+      window.clearTimeout(timer);
+      release?.();
 
-      if (releaseTimerRef.current) {
-        window.clearTimeout(releaseTimerRef.current);
-      }
-
-      window.removeEventListener("wheel", handleWheel);
-      window.removeEventListener("touchstart", handleTouchStart);
-      window.removeEventListener("touchmove", handleTouchMove);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("click", onClick, true);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [hasCompleted, releaseArrivalScrollLock, updateGateProgress]);
+  }, [cinematicProgress, lockScroll, reduce]);
 
   const roomOpacity = useTransform(cinematicProgress, [0, 1], [1, 1]);
 
@@ -518,15 +557,7 @@ export default function OpeningArrivalGate() {
     [1.1, 1.04, 1]
   );
 
-  const roomFilter = useTransform(
-    cinematicProgress,
-    [0, 0.68, 1],
-    [
-      "brightness(1.45) contrast(1.08) saturate(1.22) blur(2px)",
-      "brightness(1.62) contrast(1.05) saturate(1.18) blur(1px)",
-      "brightness(1.72) contrast(1.02) saturate(1.12) blur(0px)",
-    ]
-  );
+  const roomFilter = "brightness(1.62) contrast(1.05) saturate(1.18)";
 
   const darknessOpacity = useTransform(
     cinematicProgress,
@@ -537,42 +568,42 @@ export default function OpeningArrivalGate() {
   const logoPlateOpacity = useTransform(
     cinematicProgress,
     [0, 0.2, 0.78, 0.96],
-    [0.38, 0.46, 0.36, 0]
+    [0.38, 0.46, 0.36, 0.36]
   );
 
-  const logoGroupY = useTransform(cinematicProgress, [0, 0.72, 1], [8, 0, -34]);
+  const logoGroupY = useTransform(cinematicProgress, [0, 0.72, 1], [8, 0, 0]);
 
   const logoGroupScale = useTransform(
     cinematicProgress,
     [0, 0.72, 1],
-    [0.96, 1, 1.06]
+    [0.96, 1, 1]
   );
 
   const wordmarkOpacity = useTransform(
     cinematicProgress,
     [0.12, 0.42, 0.82, 0.95],
-    [0.18, 1, 1, 0]
+    [0.18, 1, 1, 1]
   );
 
   const wordmarkY = useTransform(
     cinematicProgress,
     [0.12, 0.52, 0.94],
-    [28, 0, -26]
+    [28, 0, 0]
   );
 
   const lineScale = useTransform(cinematicProgress, [0.46, 0.66], [0, 1]);
-  const lineOpacity = useTransform(cinematicProgress, [0.42, 0.66, 0.92], [0, 1, 0]);
+  const lineOpacity = useTransform(cinematicProgress, [0.42, 0.66, 0.92], [0, 1, 1]);
 
-  const diamondOpacity = useTransform(cinematicProgress, [0.52, 0.7, 0.92], [0, 1, 0]);
+  const diamondOpacity = useTransform(cinematicProgress, [0.52, 0.7, 0.92], [0, 1, 1]);
   const diamondRotate = useTransform(cinematicProgress, [0.52, 0.72], [45, 0]);
 
   const taglineOpacity = useTransform(
     cinematicProgress,
     [0.6, 0.78, 0.9, 0.98],
-    [0, 1, 1, 0]
+    [0, 1, 1, 1]
   );
 
-  const taglineY = useTransform(cinematicProgress, [0.6, 0.78, 0.98], [18, 0, -18]);
+  const taglineY = useTransform(cinematicProgress, [0.6, 0.78, 0.98], [18, 0, 0]);
 
   const curtainTopY = useTransform(
     cinematicProgress,
@@ -644,11 +675,14 @@ export default function OpeningArrivalGate() {
     <section
       ref={sectionRef}
       aria-label="Maison Noir logo assembly"
-      className="relative z-40 h-screen bg-[#050404]"
+      className={reduce
+        ? "relative z-40 h-[100dvh] min-h-[100svh] bg-[#050404] lg:h-screen lg:min-h-0"
+        : "relative z-40 h-[100dvh] min-h-[100svh] bg-[#050404] lg:h-screen lg:min-h-0"
+      }
     >
-      <div className="sticky top-0 h-screen overflow-hidden bg-[#050404]">
+      <div className="sticky top-0 h-[100dvh] min-h-[100svh] overflow-hidden bg-[#050404] lg:h-screen lg:min-h-0">
         <motion.video
-          autoPlay
+          ref={openingVideoRef}
           muted
           loop
           playsInline

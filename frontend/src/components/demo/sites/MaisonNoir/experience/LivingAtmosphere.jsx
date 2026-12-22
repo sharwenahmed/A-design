@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { gsap } from "gsap";
 
@@ -73,19 +73,21 @@ export default function LivingAtmosphere() {
   const reduceMotion = useReducedMotion();
   const { activeSceneId } = useMaisonScroll();
   const performanceMode = useMaisonPerformanceMode(reduceMotion);
-  const activeLight = scaleLightForMode(
-    getSectionLight(activeSceneId),
-    performanceMode
+  const atmosphereRef = useRef(null);
+  const activeLight = useMemo(
+    () => scaleLightForMode(getSectionLight(activeSceneId), performanceMode),
+    [activeSceneId, performanceMode]
   );
 
-  usePointerLight(activeSceneId, performanceMode);
+  usePointerLight(activeSceneId, performanceMode, atmosphereRef);
 
   useLayoutEffect(() => {
     if (typeof document === "undefined") return undefined;
 
-    const root = document.documentElement;
-    root.dataset.mnPerformanceMode = performanceMode;
-    root.dataset.mnActiveScene = activeSceneId || "top";
+    const root = atmosphereRef.current;
+    if (!root) return undefined;
+    document.documentElement.dataset.mnPerformanceMode = performanceMode;
+    document.documentElement.dataset.mnActiveScene = activeSceneId || "top";
 
     if (performanceMode === MAISON_PERFORMANCE_MODE.REDUCED) {
       applyImmediateLight(root, activeLight);
@@ -123,7 +125,7 @@ export default function LivingAtmosphere() {
     <>
       <style>
         {`
-          :root {
+          .maison-living-atmosphere {
             --mn-light-x: 50;
             --mn-light-y: 28;
             --mn-light-intensity: 0.6;
@@ -234,7 +236,7 @@ export default function LivingAtmosphere() {
         `}
       </style>
 
-      <div aria-hidden="true" className={atmosphereClass}>
+      <div ref={atmosphereRef} aria-hidden="true" className={atmosphereClass}>
         <div className="maison-living-atmosphere__light" />
         <div className="maison-living-atmosphere__haze" />
         <div className="maison-living-atmosphere__pointer" />

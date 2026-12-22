@@ -22,10 +22,10 @@ export default function DemoExperience() {
   },[slug]);
 
   if (!demo) return <Navigate to="/" replace />;
-  if (loading) return <DemoLoader demo={demo} />;
+  if (loading && slug !== "luxury-steakhouse") return <DemoLoader demo={demo} />;
 
   return (
-    <main className="min-h-screen bg-[#030008] text-white px-4 sm:px-6 lg:px-8 py-6 sm:py-8 overflow-clip">
+    <main className={`min-h-screen bg-[#030008] text-white px-4 sm:px-6 lg:px-8 py-6 sm:py-8 overflow-clip ${slug === "luxury-steakhouse" ? "relative" : ""}`}>
       <div className="aurora aurora-purple left-[-220px] top-[8%] w-[560px] h-[560px] opacity-25" />
       <div className="aurora aurora-violet right-[-220px] bottom-[10%] w-[520px] h-[520px] opacity-20" />
 

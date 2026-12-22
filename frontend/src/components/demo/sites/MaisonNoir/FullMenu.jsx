@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
+import { AnimatePresence, motion, useMotionValue, useScroll, useTransform } from "framer-motion";
 
 import SectionGlow from "@/components/demo/ui/SectionGlow";
 import SectionHeader from "@/components/demo/ui/SectionHeader";
 import LuxuryButton from "@/components/demo/ui/LuxuryButton";
+import useVisibleVideo from "./experience/useVisibleVideo";
 
 const categories = [
   "Starters",
@@ -519,11 +520,11 @@ function CategoryHeroStage({
     <motion.div
       ref={stageRef}
       data-course-hero
-      initial={{ opacity: 0, y: 90, scale: 0.965 }}
+      initial={{ opacity: 0.72, y: 24, scale: 0.985 }}
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, amount: 0.34 }}
+      viewport={{ once: true, amount: 0.08 }}
       transition={{
-        duration: 1,
+        duration: 0.5,
         ease: [0.22, 1, 0.36, 1],
       }}
       className="group relative min-h-[720px] overflow-hidden rounded-[2.5rem] border border-white/10 bg-black/40 p-6 shadow-[0_45px_120px_-65px_rgba(201,162,91,0.65)] md:min-h-[620px] md:p-12"
@@ -597,6 +598,8 @@ function CategoryHeroStage({
       <div className="relative z-40 mb-8 overflow-hidden rounded-[1.5rem] border border-white/10 md:hidden">
         <img
           src={image.image}
+          loading="lazy"
+          decoding="async"
           alt={image.title}
           onError={(event) => {
             event.currentTarget.src = "/images/MaisonNoir/menu/steaks/45-day-dry-aged-ribeye.webp";
@@ -608,18 +611,20 @@ function CategoryHeroStage({
 
       <motion.div
         style={{ y: imageY, scale: imageScale }}
-        initial={{ opacity: 0, x: 60, filter: "brightness(0.72) contrast(1.12)" }}
-        whileInView={{ opacity: 1, x: 0, filter: "brightness(1) contrast(1.06)" }}
-        viewport={{ once: true, amount: 0.35 }}
+        initial={{ opacity: 0.72, x: 20 }}
+        whileInView={{ opacity: 1, x: 0 }}
+        viewport={{ once: true, amount: 0.08 }}
         transition={{
-          duration: 1.05,
-          delay: 0.12,
+          duration: 0.45,
+          delay: 0,
           ease: [0.22, 1, 0.36, 1],
         }}
         className={`absolute z-30 hidden overflow-hidden border border-white/10 bg-black shadow-[0_38px_110px_-54px_rgba(201,162,91,0.72)] md:block ${imageClasses[category] || imageClasses.Starters}`}
       >
         <img
           src={image.image}
+          loading="lazy"
+          decoding="async"
           alt={image.title}
           onError={(event) => {
             event.currentTarget.src = "/images/MaisonNoir/menu/steaks/45-day-dry-aged-ribeye.webp";
@@ -702,7 +707,7 @@ function CategoryBar({ active, onSelect }) {
   };
 
   return (
-    <div className="relative overflow-hidden bg-[#050404]/95 backdrop-blur-2xl border-y border-white/10 shadow-[0_24px_70px_-40px_rgba(201,162,91,0.55)]">
+    <div className="relative overflow-hidden bg-[#050404]/95 border-y border-white/10 shadow-[0_24px_70px_-40px_rgba(201,162,91,0.55)]">
       <motion.div
         aria-hidden="true"
         animate={{ opacity: 1 }}
@@ -1150,20 +1155,16 @@ export default function FullMenu({ onAddToCart = () => {} }) {
   const [mounted, setMounted] = useState(false);
   const [dishPreview, setDishPreview] = useState({
     visible: false,
-    x: 0,
-    y: 0,
     category: null,
     item: null,
   });
-  const [dishBurst, setDishBurst] = useState(null);
+  const previewX = useMotionValue(0);
+  const previewY = useMotionValue(0);
 
 
   const fullMenuRef = useRef(null);
   const heroVideoRef = useRef(null);
   const dishPreviewRafRef = useRef(null);
-  const menuGridRefs = useRef({});
-  const menuCardRefs = useRef({});
-  const menuCardRafRef = useRef(null);
   const pendingDishPreviewRef = useRef(null);
   const sectionRefs = useRef({});
 
@@ -1173,12 +1174,7 @@ export default function FullMenu({ onAddToCart = () => {} }) {
     const el = sectionRefs.current[category];
     if (!el) return;
 
-    const y = el.getBoundingClientRect().top + window.scrollY - 92;
-
-    window.scrollTo({
-      top: y,
-      behavior: "smooth",
-    });
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
 
@@ -1220,15 +1216,15 @@ export default function FullMenu({ onAddToCart = () => {} }) {
       const nextPreview = pendingDishPreviewRef.current;
       if (!nextPreview) return;
 
+      previewX.set(nextPreview.x);
+      previewY.set(nextPreview.y);
       setDishPreview((prev) => {
         const isSameItem =
           prev.category === nextPreview.category &&
           prev.item?.[0] === nextPreview.item?.[0];
-        const isSamePosition =
-          Math.abs(prev.x - nextPreview.x) < 0.5 &&
-          Math.abs(prev.y - nextPreview.y) < 0.5;
-
-        return prev.visible && isSameItem && isSamePosition ? prev : nextPreview;
+        return prev.visible && isSameItem
+          ? prev
+          : { visible: true, category: nextPreview.category, item: nextPreview.item };
       });
     });
   };
@@ -1246,140 +1242,17 @@ export default function FullMenu({ onAddToCart = () => {} }) {
 
 
 
-  const handleDishSelect = (category, item, event) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-
-    setActive(category);
-    setSelectedByCategory((prev) => ({
-      ...prev,
-      [category]: item,
-    }));
-
-    setDishPreview((prev) => ({
-      ...prev,
-      visible: false,
-    }));
-
-    setDishBurst({
-      id: `${category}-${item[0]}-${Date.now()}`,
-      category,
-      item,
-      x: rect.left + rect.width * 0.72,
-      y: rect.top + rect.height * 0.5,
-    });
-
-    window.setTimeout(() => {
-      setDishBurst(null);
-    }, 950);
-  };
-
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    const video = heroVideoRef.current;
-
-    if (!video || typeof IntersectionObserver === "undefined") return undefined;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          video.play?.().catch(() => {});
-          return;
-        }
-
-        video.pause?.();
-      },
-      {
-        threshold: 0.08,
-      }
-    );
-
-    observer.observe(video);
-
-    return () => {
-      observer.disconnect();
-      video.pause?.();
-    };
-  }, []);
+  useVisibleVideo(heroVideoRef, "/images/MaisonNoir/videos/hero/chef-grilling-steak.mp4");
 
   useEffect(() => {
     return () => {
       if (dishPreviewRafRef.current) {
         window.cancelAnimationFrame(dishPreviewRafRef.current);
       }
-    };
-  }, []);
-
-  useEffect(() => {
-    const resetMenuCards = () => {
-      categories.forEach((category) => {
-        const card = menuCardRefs.current[category];
-        if (!card) return;
-
-        card.style.transform = "translate3d(0, 0, 0)";
-        card.style.willChange = "auto";
-      });
-    };
-
-    const updateMenuCards = () => {
-      menuCardRafRef.current = null;
-
-      if (window.innerWidth < 1024) {
-        resetMenuCards();
-        return;
-      }
-
-      categories.forEach((category) => {
-        const grid = menuGridRefs.current[category];
-        const card = menuCardRefs.current[category];
-        if (!grid || !card) return;
-
-        const gridRect = grid.getBoundingClientRect();
-        const cardHeight = card.offsetHeight;
-        const maxOffset = Math.max(grid.offsetHeight - cardHeight, 0);
-        const rawOffset = 96 - gridRect.top;
-        const cardOffset = Math.min(Math.max(rawOffset, 0), maxOffset);
-
-        card.style.transform = `translate3d(0, ${cardOffset}px, 0)`;
-        card.style.willChange = cardOffset > 0 && cardOffset < maxOffset ? "transform" : "auto";
-      });
-    };
-
-    const scheduleMenuCardUpdate = () => {
-      if (menuCardRafRef.current) return;
-      menuCardRafRef.current = window.requestAnimationFrame(updateMenuCards);
-    };
-
-    const resizeObserver =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(scheduleMenuCardUpdate)
-        : null;
-
-    categories.forEach((category) => {
-      const grid = menuGridRefs.current[category];
-      const card = menuCardRefs.current[category];
-
-      if (grid) resizeObserver?.observe(grid);
-      if (card) resizeObserver?.observe(card);
-    });
-
-    scheduleMenuCardUpdate();
-
-    window.addEventListener("scroll", scheduleMenuCardUpdate, { passive: true });
-    window.addEventListener("resize", scheduleMenuCardUpdate);
-
-    return () => {
-      if (menuCardRafRef.current) {
-        window.cancelAnimationFrame(menuCardRafRef.current);
-        menuCardRafRef.current = null;
-      }
-
-      resizeObserver?.disconnect();
-      window.removeEventListener("scroll", scheduleMenuCardUpdate);
-      window.removeEventListener("resize", scheduleMenuCardUpdate);
-      resetMenuCards();
     };
   }, []);
 
@@ -1429,8 +1302,7 @@ export default function FullMenu({ onAddToCart = () => {} }) {
                 opacity: 1,
                 scale: 1,
                 rotateX: 0,
-                x: dishPreview.x,
-                y: dishPreview.y,
+
               }}
               exit={{
                 opacity: 0,
@@ -1443,6 +1315,7 @@ export default function FullMenu({ onAddToCart = () => {} }) {
                 damping: 28,
                 mass: 0.7,
               }}
+              style={{ x: previewX, y: previewY }}
               className="pointer-events-none fixed left-0 top-0 z-[100000] hidden w-[280px] overflow-hidden rounded-[1.5rem] border border-white/10 bg-black/75 shadow-[0_35px_100px_-45px_rgba(201,162,91,0.75)] backdrop-blur-2xl lg:block"
             >
               <div className="relative overflow-hidden">
@@ -1519,13 +1392,11 @@ export default function FullMenu({ onAddToCart = () => {} }) {
         <video
           ref={heroVideoRef}
           className="absolute inset-0 h-full w-full object-cover object-center opacity-75 saturate-[1.08] contrast-[1.08] brightness-[1.18]"
-          src="/images/MaisonNoir/videos/hero/chef-grilling-steak.mp4"
           poster="/images/MaisonNoir/branding/hero.webp"
-          autoPlay
           muted
           loop
           playsInline
-          preload="metadata"
+          preload="none"
         />
 
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_38%,rgba(201,162,91,0.18),transparent_34%),radial-gradient(circle_at_84%_62%,rgba(255,115,42,0.14),transparent_34%)]" />
@@ -1566,7 +1437,7 @@ export default function FullMenu({ onAddToCart = () => {} }) {
         </div>
       </div>
 
-      <div className="sticky top-0 z-[99999] -mx-6 border-t border-white/10 bg-[#050404]/70 backdrop-blur-xl">
+      <div className="sticky top-[7.125rem] z-[99999] -mx-6 border-t border-white/10 bg-[#050404]/90">
         <CategoryBar active={active} onSelect={scrollToCategory} />
       </div>
 
@@ -1611,9 +1482,6 @@ export default function FullMenu({ onAddToCart = () => {} }) {
                   </div>
 
                   <div
-                    ref={(el) => {
-                      menuGridRefs.current[category] = el;
-                    }}
                     className="grid lg:grid-cols-12 gap-12 items-start"
                   >
                     <div className="lg:col-span-7 divide-y divide-white/10">
@@ -1687,10 +1555,7 @@ export default function FullMenu({ onAddToCart = () => {} }) {
 
                     <div className="hidden lg:block lg:col-span-5 lg:self-stretch relative">
                       <div
-                        ref={(el) => {
-                          menuCardRefs.current[category] = el;
-                        }}
-                        className="rounded-[2rem] overflow-hidden border border-white/10 bg-black backdrop-blur-xl shadow-[0_50px_120px_-55px_rgba(201,162,91,0.45)]"
+                        className="lg:sticky lg:top-[12.75rem] rounded-[2rem] overflow-hidden border border-white/10 bg-black backdrop-blur-xl shadow-[0_50px_120px_-55px_rgba(201,162,91,0.45)]"
                       >
                         <AnimatePresence mode="wait">
                           <motion.div
@@ -1703,6 +1568,8 @@ export default function FullMenu({ onAddToCart = () => {} }) {
                           >
                             <img
                               src={selectedImage}
+                              loading="lazy"
+                              decoding="async"
                               alt={selectedName}
                               onError={(e) => {
                                 e.currentTarget.src = featuredImages[category].image;
