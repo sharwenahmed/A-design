@@ -200,19 +200,6 @@ export default function MaisonConcierge({
         transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
       };
 
-  const launcherMotion = reduceMotion
-    ? {}
-    : {
-        animate: {
-          boxShadow: [
-            "0 18px 70px -38px rgba(201,162,91,0.72)",
-            "0 22px 86px -34px rgba(92,42,108,0.72)",
-            "0 18px 70px -38px rgba(201,162,91,0.72)",
-          ],
-        },
-        transition: { duration: 4, repeat: Infinity, ease: "easeInOut" },
-      };
-
   if (!mounted || !visible) return null;
 
   return createPortal(
@@ -371,8 +358,7 @@ export default function MaisonConcierge({
         aria-label="Open Maison Concierge"
         whileHover={reduceMotion ? undefined : { y: -2, scale: 1.03 }}
         whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-        {...launcherMotion}
-        className="relative flex h-16 w-16 items-center justify-center rounded-full border border-[#C9A25B]/45 bg-black/[0.78] font-serif text-xl tracking-[-0.02em] text-[#C9A25B] shadow-[0_18px_70px_-38px_rgba(201,162,91,0.72)] backdrop-blur-2xl transition hover:border-[#C9A25B]/80 hover:bg-[#120909]"
+        className="relative flex h-16 w-16 items-center justify-center rounded-full border border-[#C9A25B]/45 bg-black/[0.78] font-serif text-xl tracking-[-0.02em] text-[#C9A25B] shadow-[0_18px_70px_-38px_rgba(201,162,91,0.72)] backdrop-blur-sm transition hover:border-[#C9A25B]/80 hover:bg-[#120909]"
       >
         <span className="absolute inset-2 rounded-full border border-white/10" />
         <span className="relative">MN</span>

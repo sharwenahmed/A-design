@@ -195,9 +195,21 @@ export default function MaisonScrollDirector({
             overscroll-behavior: contain;
           }
 
+          /* Native anchor activation should not animate across many chapters. */
+          html:has([data-maison-root]) {
+            scroll-behavior: auto;
+          }
+          [data-maison-root] [id]:not(#top) {
+            scroll-margin-top: 7.5rem;
+          }
+          [data-maison-root] section[data-category] {
+            scroll-margin-top: 12.75rem;
+          }
+
           html.maison-scroll-locked,
           html.maison-scroll-locked body {
             overflow: hidden;
+            scroll-behavior: auto;
           }
         `}
       </style>

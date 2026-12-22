@@ -28,7 +28,7 @@ function shouldDimPointerLight(target) {
   );
 }
 
-export default function usePointerLight(activeSceneId, performanceMode) {
+export default function usePointerLight(activeSceneId, performanceMode, atmosphereRef) {
   const activeSceneIdRef = useRef(activeSceneId);
 
   useEffect(() => {
@@ -45,7 +45,8 @@ export default function usePointerLight(activeSceneId, performanceMode) {
       return undefined;
     }
 
-    const root = document.documentElement;
+    const root = atmosphereRef.current;
+    if (!root) return undefined;
     const xTo = gsap.quickTo(root, "--mn-light-x", {
       duration: 0.9,
       ease: "power3.out",
@@ -95,7 +96,8 @@ export default function usePointerLight(activeSceneId, performanceMode) {
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerleave", handlePointerLeave);
-      opacityTo(0);
+      [xTo, yTo, pointerXTo, pointerYTo, opacityTo].forEach((quick) => quick.tween.kill());
+      root.style.setProperty("--mn-pointer-opacity", "0");
     };
-  }, [performanceMode]);
+  }, [performanceMode, atmosphereRef]);
 }

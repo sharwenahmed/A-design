@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import {
   EMPTY_CHECKOUT,
@@ -15,6 +15,7 @@ import {
 } from "./orderUtils";
 
 const OrderContext = createContext(null);
+const OrderActionsContext = createContext(null);
 
 const cloneCheckout = (checkout = EMPTY_CHECKOUT) => {
   const nextCheckout = {
@@ -114,19 +115,23 @@ export function OrderProvider({ children }) {
       checkoutStep,
     };
 
-    window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(payload));
+    try {
+      window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(payload));
+    } catch (error) {
+      console.warn("Maison Noir order state could not be saved:", error);
+    }
   }, [cartItems, checkout, checkoutStep]);
 
-  const openDrawer = (view = "cart") => {
+  const openDrawer = useCallback((view = "cart") => {
     setDrawerView(view);
     setDrawerOpen(true);
-  };
+  }, []);
 
   const closeDrawer = () => {
     setDrawerOpen(false);
   };
 
-  const openItemCustomizer = ({ category, item }) => {
+  const openItemCustomizer = useCallback(({ category, item }) => {
     setSelectedItem({
       mode: "add",
       item: getMenuItemPayload(category, item),
@@ -137,7 +142,7 @@ export function OrderProvider({ children }) {
         specialInstructions: "",
       },
     });
-  };
+  }, []);
 
   const editCartItem = (id) => {
     const cartItem = cartItems.find((item) => item.id === id);
@@ -363,7 +368,13 @@ export function OrderProvider({ children }) {
     updateSchedule,
   };
 
-  return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
+  const actions = useMemo(() => ({ openDrawer, openItemCustomizer }), [openDrawer, openItemCustomizer]);
+
+  return (
+    <OrderActionsContext.Provider value={actions}>
+      <OrderContext.Provider value={value}>{children}</OrderContext.Provider>
+    </OrderActionsContext.Provider>
+  );
 }
 
 export function useOrder() {
@@ -373,5 +384,11 @@ export function useOrder() {
     throw new Error("useOrder must be used within an OrderProvider");
   }
 
+  return context;
+}
+
+export function useOrderActions() {
+  const context = useContext(OrderActionsContext);
+  if (!context) throw new Error("useOrderActions must be used within an OrderProvider");
   return context;
 }

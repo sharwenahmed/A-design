@@ -16,7 +16,7 @@ export default function SceneTransition({
 }) {
   const reduceMotion = useReducedMotion();
   const { ref, progress, isActive } = useMaisonScene(sceneId);
-  const preserveNativeSticky = sceneId === "chef";
+  const preserveNativeSticky = ["top", "menu", "full-menu", "chef"].includes(sceneId);
   const rawProgress = useMotionValue(progress);
   const smoothProgress = useSpring(rawProgress, {
     stiffness: 72,
@@ -35,8 +35,8 @@ export default function SceneTransition({
       ref={ref}
       data-scene-chapter={sceneId}
       data-maison-scene-active={isActive ? "true" : "false"}
-      initial={{ opacity: 0.96 }}
-      whileInView={{ opacity: 1 }}
+      initial={preserveNativeSticky ? false : { opacity: 0.96 }}
+      whileInView={preserveNativeSticky ? undefined : { opacity: 1 }}
       viewport={{ once: false, amount: 0.18 }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       style={

@@ -85,13 +85,15 @@ export default function Navbar({ cartCount = 0, onCartOpen = () => {} }) {
   return (
     <>
       <motion.header
+        data-maison-navigation="true"
+        data-maison-scroll-prevent="true"
         initial={{ y: -80 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.8 }}
         style={{ zIndex: 2147482000 }}
-        className="fixed left-0 right-0 top-0 py-4 transition-all duration-500"
+        className="fixed left-0 right-0 top-0 py-4"
       >
-        <div className="mx-4 rounded-full border border-white/10 bg-black/45 px-5 shadow-2xl backdrop-blur-xl transition-all duration-500 md:mx-6 md:px-6">
+        <div className="mx-4 rounded-full border border-white/10 bg-black/70 px-5 shadow-2xl backdrop-blur-sm md:mx-6 md:px-6">
           <div className="flex items-center justify-between h-20">
 
             {/* Logo */}
@@ -203,7 +205,14 @@ export default function Navbar({ cartCount = 0, onCartOpen = () => {} }) {
           height: mobileOpen ? "auto" : 0,
           opacity: mobileOpen ? 1 : 0,
         }}
-        style={{ zIndex: 2147481999 }}
+        data-maison-navigation="true"
+        data-maison-scroll-prevent="true"
+        aria-hidden={!mobileOpen}
+        inert={!mobileOpen}
+        style={{
+          zIndex: 2147481999,
+          pointerEvents: mobileOpen ? "auto" : "none",
+        }}
         className="fixed left-6 right-6 top-24 overflow-hidden rounded-3xl border border-white/10 bg-black/80 backdrop-blur-xl lg:hidden"
       >
         <div className="p-8 space-y-6">

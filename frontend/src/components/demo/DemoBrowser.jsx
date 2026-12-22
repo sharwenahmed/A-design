@@ -2,10 +2,12 @@ import React from "react";
 import { motion } from "framer-motion";
 
 export default function DemoBrowser({ demo, children }) {
+  const isMaisonNoir = demo?.slug === "luxury-steakhouse";
   return (
     <motion.div
-      initial={{ opacity: 0, y: 36, scale: 0.97, filter: "blur(10px)" }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+      initial={isMaisonNoir ? false : { opacity: 0, y: 36, scale: 0.97, filter: "blur(10px)" }}
+      animate={isMaisonNoir ? undefined : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+      style={isMaisonNoir ? { contain: "layout" } : undefined}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       className="relative max-w-[1280px] mx-auto overflow-clip bg-[#050505] shadow-[0_40px_140px_-40px_rgba(147,51,234,0.65)] sm:rounded-[2rem] sm:ring-1 sm:ring-white/10"
     >

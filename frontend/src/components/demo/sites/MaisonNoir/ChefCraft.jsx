@@ -1,19 +1,12 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { useReducedMotion } from "framer-motion";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 
-gsap.registerPlugin(ScrollTrigger);
 
-const FRAME_COUNT = 120;
-const FRAME_BASE_PATH = "/images/MaisonNoir/chef-scroll";
-const STRONG_FRAME = `${FRAME_BASE_PATH}/frame-0060.webp`;
 const FALLBACK_VISUAL = "/images/MaisonNoir/people/chef.webp";
+const CHEF_VIDEO_SRC = "/images/MaisonNoir/videos/chef/chef-steak-flip.mp4";
+const CHEF_POSTER_SRC = "/images/MaisonNoir/videos/chef/chef-steak-flip-poster.webp";
 
-function getFrameSrc(index) {
-  return `${FRAME_BASE_PATH}/frame-${String(index + 1).padStart(4, "0")}.webp`;
-}
 
 function StaticChefCraft() {
   return (
@@ -63,7 +56,7 @@ function StaticChefCraft() {
             <img
               loading="lazy"
               decoding="async"
-              src={STRONG_FRAME}
+              src={CHEF_POSTER_SRC}
               alt="Maison Noir open-flame cooking sequence"
               onError={(event) => {
                 event.currentTarget.src = FALLBACK_VISUAL;
@@ -80,397 +73,160 @@ function StaticChefCraft() {
 
 export default function ChefCraft() {
   const sectionRef = useRef(null);
-  const canvasRef = useRef(null);
-  const fallbackVisualRef = useRef(null);
-  const introRef = useRef(null);
-  const resultRef = useRef(null);
-  const progressFillRef = useRef(null);
-  const framesRef = useRef([]);
-  const fallbackImageRef = useRef(null);
-  const requestedFrameRef = useRef(0);
-  const currentFrameRef = useRef(-1);
-  const lastValidFrameRef = useRef(-1);
-  const hasRenderedFrameRef = useRef(false);
-  const resizeFrameRef = useRef(null);
+  const videoRef = useRef(null);
   const reduce = useReducedMotion();
 
-  useLayoutEffect(() => {
-    if (reduce || typeof window === "undefined") return undefined;
+  useEffect(() => {
+    if (reduce) return undefined;
 
     const section = sectionRef.current;
-    const canvas = canvasRef.current;
+    const video = videoRef.current;
 
-    if (!section || !canvas) return undefined;
+    if (!section || !video) return undefined;
 
-    const context2d = canvas.getContext("2d", { alpha: false });
-    if (!context2d) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
 
-    let disposed = false;
-    let context;
-    const timeoutIds = [];
-    const idleIds = [];
-    const clamp = gsap.utils.clamp(0, 1);
+    let prepared = false;
+    let visible = false;
 
-    const hideFallbackVisual = () => {
-      if (fallbackVisualRef.current) {
-        fallbackVisualRef.current.style.opacity = "0";
-      }
+    const prepare = () => {
+      if (prepared) return;
+
+      prepared = true;
+      video.muted = true;
+      video.preload = "auto";
+      video.src = CHEF_VIDEO_SRC;
+      video.load();
     };
 
-    const syncCanvasSize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-      const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    const syncPlayback = () => {
+      if (visible && !document.hidden && !video.error) {
+        prepare();
 
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-
-      return { width, height };
-    };
-
-    const drawImageCover = (image) => {
-      if (!image || !image.naturalWidth || !image.naturalHeight) return false;
-
-      const { width, height } = syncCanvasSize();
-      const imageRatio = image.naturalWidth / image.naturalHeight;
-      const canvasRatio = width / height;
-      let sourceWidth = image.naturalWidth;
-      let sourceHeight = image.naturalHeight;
-      let sourceX = 0;
-      let sourceY = 0;
-
-      if (imageRatio > canvasRatio) {
-        sourceWidth = image.naturalHeight * canvasRatio;
-        sourceX = (image.naturalWidth - sourceWidth) / 2;
+        if (!video.ended) {
+          video.play().catch(() => {});
+        }
       } else {
-        sourceHeight = image.naturalWidth / canvasRatio;
-        sourceY = (image.naturalHeight - sourceHeight) / 2;
+        video.pause();
       }
-
-      context2d.imageSmoothingEnabled = true;
-      context2d.imageSmoothingQuality = "high";
-      context2d.drawImage(
-        image,
-        sourceX,
-        sourceY,
-        sourceWidth,
-        sourceHeight,
-        0,
-        0,
-        width,
-        height
-      );
-
-      hasRenderedFrameRef.current = true;
-      hideFallbackVisual();
-      return true;
     };
 
-    const drawFallbackImage = () => {
-      if (fallbackImageRef.current?.complete) {
-        drawImageCover(fallbackImageRef.current);
-        return;
-      }
-
-      const fallbackImage = new Image();
-      fallbackImage.decoding = "async";
-      fallbackImage.onload = () => {
-        if (!disposed && !hasRenderedFrameRef.current) {
-          drawImageCover(fallbackImage);
+    const preloadObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          prepare();
+          preloadObserver.disconnect();
         }
-      };
-      fallbackImage.src = FALLBACK_VISUAL;
-      fallbackImageRef.current = fallbackImage;
-    };
+      },
+      { rootMargin: "600px 0px", threshold: 0 }
+    );
 
-    const loadFrame = (index) => {
-      if (index < 0 || index >= FRAME_COUNT) return null;
+    const visibilityObserver = new IntersectionObserver(
+      ([entry]) => {
+        visible =
+          entry.isIntersecting &&
+          entry.intersectionRatio >= 0.15;
 
-      const existing = framesRef.current[index];
-      if (existing) return existing;
+        syncPlayback();
+      },
+      { threshold: [0, 0.15] }
+    );
 
-      const entry = {
-        image: new Image(),
-        loaded: false,
-        failed: false,
-      };
+    preloadObserver.observe(section);
+    visibilityObserver.observe(section);
 
-      entry.image.decoding = "async";
-      entry.image.onload = () => {
-        if (disposed) return;
-
-        entry.loaded = true;
-
-        const shouldDraw =
-          requestedFrameRef.current === index ||
-          (!hasRenderedFrameRef.current && index === 0);
-
-        if (shouldDraw) {
-          drawFrame(index);
-        }
-      };
-      entry.image.onerror = () => {
-        entry.failed = true;
-
-        if (!hasRenderedFrameRef.current && index === 0) {
-          drawFallbackImage();
-        }
-      };
-      entry.image.src = getFrameSrc(index);
-      framesRef.current[index] = entry;
-
-      return entry;
-    };
-
-    const preloadNearbyFrames = (index) => {
-      for (let offset = 1; offset <= 4; offset += 1) {
-        loadFrame(index + offset);
-        loadFrame(index - offset);
-      }
-    };
-
-    const drawFrame = (index) => {
-      const entry = loadFrame(index);
-      preloadNearbyFrames(index);
-
-      if (!entry?.loaded || entry.failed) return false;
-
-      const drew = drawImageCover(entry.image);
-      if (drew) {
-        currentFrameRef.current = index;
-        lastValidFrameRef.current = index;
-      }
-
-      return drew;
-    };
-
-    const scheduleIdle = (callback) => {
-      if ("requestIdleCallback" in window) {
-        const id = window.requestIdleCallback(callback, { timeout: 1200 });
-        idleIds.push(id);
-        return;
-      }
-
-      const id = window.setTimeout(
-        () => callback({ timeRemaining: () => 16 }),
-        24
-      );
-      timeoutIds.push(id);
-    };
-
-    const preloadRange = (start, end, delay = 0) => {
-      const timeoutId = window.setTimeout(() => {
-        let index = start;
-
-        const pump = (deadline) => {
-          if (disposed) return;
-
-          let loadedThisTurn = 0;
-          while (
-            index < end &&
-            (loadedThisTurn < 6 || deadline.timeRemaining() > 4)
-          ) {
-            loadFrame(index);
-            index += 1;
-            loadedThisTurn += 1;
-          }
-
-          if (index < end) {
-            scheduleIdle(pump);
-          }
-        };
-
-        scheduleIdle(pump);
-      }, delay);
-
-      timeoutIds.push(timeoutId);
-    };
-
-    const updateVisualProgress = (progress) => {
-      const nextProgress = clamp(progress);
-      const frameIndex = Math.round(nextProgress * (FRAME_COUNT - 1));
-
-      requestedFrameRef.current = frameIndex;
-
-      if (frameIndex !== currentFrameRef.current || !hasRenderedFrameRef.current) {
-        drawFrame(frameIndex);
-      }
-
-      if (introRef.current) {
-        const introVisibility = 1 - clamp((nextProgress - 0.12) / 0.08);
-        gsap.set(introRef.current, {
-          autoAlpha: introVisibility,
-          y: -26 * (1 - introVisibility),
-        });
-      }
-
-      if (resultRef.current) {
-        const resultVisibility = clamp((nextProgress - 0.9) / 0.08);
-        gsap.set(resultRef.current, {
-          autoAlpha: resultVisibility,
-          y: 16 * (1 - resultVisibility),
-        });
-      }
-
-      if (progressFillRef.current) {
-        gsap.set(progressFillRef.current, {
-          scaleX: nextProgress,
-        });
-      }
-    };
-
-    const scheduleResizeDraw = () => {
-      if (resizeFrameRef.current) {
-        window.cancelAnimationFrame(resizeFrameRef.current);
-      }
-
-      resizeFrameRef.current = window.requestAnimationFrame(() => {
-        resizeFrameRef.current = null;
-
-        const frameToDraw =
-          lastValidFrameRef.current >= 0
-            ? lastValidFrameRef.current
-            : requestedFrameRef.current;
-
-        drawFrame(frameToDraw);
-      });
-    };
-
-    loadFrame(0);
-    preloadRange(1, 20, 80);
-    preloadRange(20, 60, 360);
-    preloadRange(60, FRAME_COUNT, 900);
-
-    window.addEventListener("resize", scheduleResizeDraw, { passive: true });
-
-    context = gsap.context(() => {
-      gsap.set(progressFillRef.current, {
-        scaleX: 0,
-        transformOrigin: "left center",
-      });
-      gsap.set(resultRef.current, { autoAlpha: 0, y: 16 });
-
-      ScrollTrigger.create({
-        id: "maison-chef-frame-sequence",
-        trigger: section,
-        start: "top top",
-        end: "bottom bottom",
-        invalidateOnRefresh: true,
-        onUpdate: (self) => updateVisualProgress(self.progress),
-        onRefresh: (self) => updateVisualProgress(self.progress),
-      });
-    }, section);
-
-    updateVisualProgress(0);
+    document.addEventListener("visibilitychange", syncPlayback);
 
     return () => {
-      disposed = true;
-      window.removeEventListener("resize", scheduleResizeDraw);
+      preloadObserver.disconnect();
+      visibilityObserver.disconnect();
+      document.removeEventListener(
+        "visibilitychange",
+        syncPlayback
+      );
 
-      timeoutIds.forEach((id) => window.clearTimeout(id));
-
-      if ("cancelIdleCallback" in window) {
-        idleIds.forEach((id) => window.cancelIdleCallback(id));
-      }
-
-      if (resizeFrameRef.current) {
-        window.cancelAnimationFrame(resizeFrameRef.current);
-      }
-
-      framesRef.current = [];
-      context?.revert();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      video.style.opacity = "0";
     };
   }, [reduce]);
 
-  if (reduce) {
-    return <StaticChefCraft />;
-  }
+  if (reduce) return <StaticChefCraft />;
 
   return (
     <section
       id="chef"
       ref={sectionRef}
-      className="relative h-[190vh] overflow-visible bg-[#040303] text-white md:h-[220vh] xl:h-[260vh]"
       aria-labelledby="chef-craft-title"
+      className="relative isolate flex min-h-[100svh] items-center overflow-hidden bg-[#040303] text-white"
     >
-      <div className="sticky top-0 h-[100dvh] min-h-screen overflow-hidden bg-[#040303]">
-        <img
-          ref={fallbackVisualRef}
-          src={getFrameSrc(0)}
-          alt=""
-          aria-hidden="true"
-          loading="eager"
-          decoding="async"
-          className="absolute inset-0 z-0 h-full w-full object-cover opacity-100 transition-opacity duration-500"
-          onError={(event) => {
+      <img
+        src={CHEF_POSTER_SRC}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 z-0 h-full w-full object-cover"
+        onError={(event) => {
+          if (!event.currentTarget.src.endsWith(FALLBACK_VISUAL)) {
             event.currentTarget.src = FALLBACK_VISUAL;
-          }}
-        />
+          }
+        }}
+      />
 
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="absolute inset-0 z-10 h-full w-full"
-        />
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        loop
+        preload="none"
+        aria-hidden="true"
+        poster={CHEF_POSTER_SRC}
+        className="pointer-events-none absolute inset-0 z-10 h-full w-full object-cover opacity-0 transition-opacity duration-500"
+        onPlaying={(event) => {
+          event.currentTarget.style.opacity = "1";
+        }}
+        onError={(event) => {
+          event.currentTarget.style.opacity = "0";
+        }}
+      />
 
-        <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-r from-black/36 via-black/10 to-black/28" />
-        <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/34 via-transparent to-black/16" />
-        <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(circle_at_52%_48%,transparent_0%,rgba(0,0,0,0.12)_60%,rgba(0,0,0,0.58)_100%)]" />
-        <div className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(circle_at_68%_58%,rgba(201,162,91,0.16),transparent_30%),linear-gradient(90deg,rgba(74,20,24,0.16),transparent_45%,rgba(201,162,91,0.08))]" />
+      <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-r from-black/80 via-black/25 to-black/15" />
 
-        <div
-          ref={introRef}
-          className="pointer-events-none relative z-30 flex h-full items-center"
+      <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/45 via-transparent to-black/20" />
+
+      <div className="relative z-30 mx-auto w-full max-w-7xl px-6 py-28 md:py-32">
+        <p className="mb-5 text-xs uppercase tracking-[0.35em] text-[#C9A25B]">
+          The Craft
+        </p>
+
+        <h2
+          id="chef-craft-title"
+          className="max-w-2xl font-serif text-[clamp(3.5rem,8.6vw,8.4rem)] leading-[0.86]"
         >
-          <div className="mx-auto w-full max-w-7xl px-6 pb-10">
-            <p className="mb-5 text-xs uppercase tracking-[0.35em] text-[#C9A25B]">
-              The Craft
-            </p>
+          Fire.
+          <br />
+          Steel.
+          <br />
+          Precision.
+        </h2>
 
-            <h2
-              id="chef-craft-title"
-              className="max-w-2xl font-serif text-[clamp(4rem,8.6vw,8.4rem)] leading-[0.86]"
-            >
-              Fire.
-              <br />
-              Steel.
-              <br />
-              Precision.
-            </h2>
+        <p className="mt-7 max-w-md text-base leading-7 text-white/70 md:text-lg md:leading-8">
+          Open flame, steady hands, and a final pass of restraint before
+          the room ever sees the plate.
+        </p>
+      </div>
 
-            <p className="mt-7 max-w-md text-base leading-7 text-white/60 md:text-lg md:leading-8">
-              Open flame, steady hands, and a final pass of restraint before
-              the room ever sees the plate.
-            </p>
-          </div>
-        </div>
-
-        <div
-          ref={resultRef}
-          className="pointer-events-none absolute right-6 top-28 z-30 hidden max-w-xs text-right md:block"
-        >
-          <p className="text-[10px] uppercase tracking-[0.36em] text-[#C9A25B]">
-            The Result
-          </p>
-          <p className="mt-3 font-serif text-3xl leading-tight text-white">
-            Finished over fire.
-          </p>
-        </div>
-
-        <div className="pointer-events-none absolute bottom-8 left-6 right-6 z-30 md:bottom-10">
-          <div className="mx-auto flex max-w-7xl items-center gap-4 text-[10px] uppercase tracking-[0.28em] text-white/42">
-            <span>Craft</span>
-            <div className="h-px flex-1 overflow-hidden bg-white/12">
-              <div
-                ref={progressFillRef}
-                className="h-full origin-left scale-x-0 bg-gradient-to-r from-[#C9A25B] via-[#F6D38B] to-[#C9A25B]"
-              />
-            </div>
-            <span>Finished dish</span>
-          </div>
-        </div>
+      <div className="pointer-events-none absolute bottom-10 right-10 z-30 hidden max-w-xs text-right md:block">
+        <p className="text-[10px] uppercase tracking-[0.36em] text-[#C9A25B]">
+          The Result
+        </p>
+        <p className="mt-3 font-serif text-3xl text-white">
+          Finished over fire.
+        </p>
       </div>
     </section>
   );

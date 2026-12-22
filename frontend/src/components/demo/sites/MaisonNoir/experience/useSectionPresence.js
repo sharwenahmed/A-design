@@ -24,9 +24,16 @@ export default function useSectionPresence(scenes = []) {
         .filter(Boolean);
     };
 
+    let active = null;
+    let measurePending = false;
+
     const updateActiveScene = () => {
       rafRef.current = null;
 
+      if (measurePending) {
+        measurePending = false;
+        measureScenes();
+      }
       const focusY = window.scrollY + window.innerHeight * 0.42;
       let nextId = sceneLayoutRef.current[0]?.id || scenes[0]?.id || "top";
 
@@ -36,7 +43,10 @@ export default function useSectionPresence(scenes = []) {
         }
       });
 
-      setActiveId((current) => (current === nextId ? current : nextId));
+      if (active !== nextId) {
+        active = nextId;
+        setActiveId(nextId);
+      }
     };
 
     const scheduleUpdate = () => {
@@ -45,7 +55,7 @@ export default function useSectionPresence(scenes = []) {
     };
 
     const handleResize = () => {
-      measureScenes();
+      measurePending = true;
       scheduleUpdate();
     };
 
@@ -54,6 +64,13 @@ export default function useSectionPresence(scenes = []) {
 
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("resize", handleResize);
+    window.addEventListener("load", handleResize);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(handleResize) : null;
+    observer?.observe(document.body);
+    scenes.forEach(({ id }) => {
+      const element = document.getElementById(id);
+      if (element) observer?.observe(element);
+    });
 
     return () => {
       if (rafRef.current) {
@@ -62,6 +79,9 @@ export default function useSectionPresence(scenes = []) {
 
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", handleResize);
+      window.removeEventListener("load", handleResize);
+      observer?.disconnect();
+      rafRef.current = null;
     };
   }, [scenes]);
 

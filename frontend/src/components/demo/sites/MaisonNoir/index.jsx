@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import Navbar from "./Navbar";
@@ -20,7 +20,7 @@ import ExperienceShell, { SceneChapter } from "./ExperienceShell";
 import MaisonConcierge from "./MaisonConcierge";
 import OrderDrawer from "./order/OrderDrawer";
 import OrderLauncher from "./order/OrderLauncher";
-import { OrderProvider, useOrder } from "./order/OrderProvider";
+import { OrderProvider, useOrder, useOrderActions } from "./order/OrderProvider";
 import MaisonScrollDirector from "./scroll/MaisonScrollDirector";
 import SmokeTransition from "./scroll/SmokeTransition";
 
@@ -174,7 +174,8 @@ function OrderChrome({ visible }) {
 
 function MaisonNoirContent() {
   const pageRef = useRef(null);
-  const { openDrawer, openItemCustomizer } = useOrder();
+  const { openDrawer, openItemCustomizer } = useOrderActions();
+  const openCart = useCallback(() => openDrawer("cart"), [openDrawer]);
   const [chromeMounted, setChromeMounted] = useState(false);
   const [floatingControlsVisible, setFloatingControlsVisible] = useState(true);
   const [privateDiningRequest, setPrivateDiningRequest] = useState(null);
@@ -185,6 +186,8 @@ function MaisonNoirContent() {
 
   useEffect(() => {
     let rafId = null;
+    let bounds = null;
+    let visible = null;
 
     const updateFloatingControls = () => {
       rafId = null;
@@ -192,11 +195,16 @@ function MaisonNoirContent() {
       const page = pageRef.current;
       if (!page) return;
 
-      const rect = page.getBoundingClientRect();
-      const controlLine = window.innerHeight - 24;
-      const nextVisible = rect.top < controlLine && rect.bottom > controlLine;
-
-      setFloatingControlsVisible(nextVisible);
+      if (!bounds) {
+        const rect = page.getBoundingClientRect();
+        bounds = { top: rect.top + window.scrollY, bottom: rect.bottom + window.scrollY };
+      }
+      const controlLine = window.scrollY + window.innerHeight - 24;
+      const nextVisible = bounds.top < controlLine && bounds.bottom > controlLine;
+      if (nextVisible !== visible) {
+        visible = nextVisible;
+        setFloatingControlsVisible(nextVisible);
+      }
     };
 
     const scheduleUpdate = () => {
@@ -206,8 +214,16 @@ function MaisonNoirContent() {
 
     updateFloatingControls();
 
+    const invalidate = () => {
+      bounds = null;
+      scheduleUpdate();
+    };
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(invalidate) : null;
+    if (pageRef.current) observer?.observe(pageRef.current);
+    observer?.observe(document.body);
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("resize", invalidate);
+    window.addEventListener("load", invalidate);
 
     return () => {
       if (rafId) {
@@ -215,7 +231,9 @@ function MaisonNoirContent() {
       }
 
       window.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("resize", invalidate);
+      window.removeEventListener("load", invalidate);
+      observer?.disconnect();
     };
   }, []);
 
@@ -223,13 +241,14 @@ function MaisonNoirContent() {
     <MaisonScrollDirector scenes={maisonNoirScenes}>
       <main
         ref={pageRef}
+        data-maison-root
         className="relative bg-[#050505] text-[#F5F2EB] selection:bg-[#C9A25B] selection:text-black"
       >
         <ExperienceShell scenes={maisonNoirScenes}>
           <div
-            className="pointer-events-none fixed inset-0 z-[60] opacity-[0.035] mix-blend-overlay"
+            className="pointer-events-none fixed inset-0 z-[60] opacity-[0.025]"
             style={{
-              backgroundImage: "url('https://grainy-gradients.vercel.app/noise.svg')",
+              backgroundImage: "url('/images/MaisonNoir/branding/grain-tile.webp')",
             }}
           />
           <div className="pointer-events-none fixed inset-0 z-[59] bg-[radial-gradient(circle_at_50%_0%,rgba(201,162,91,0.08),transparent_35%)]" />
@@ -295,7 +314,7 @@ function MaisonNoirContent() {
 
         <MaisonConcierge
           visible={floatingControlsVisible}
-          onStartOrder={() => openDrawer("cart")}
+          onStartOrder={openCart}
         />
 
         {chromeMounted ? <OrderChrome visible={floatingControlsVisible} /> : null}

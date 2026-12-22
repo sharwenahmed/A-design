@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { useMaisonScroll } from "./scroll/MaisonScrollDirector";
+import useVisibleVideo from "./experience/useVisibleVideo";
 
 const privateFormats = [
   {
@@ -156,50 +157,16 @@ function getFocusableElements(container) {
 function VisibleVideo({ src, poster, alt, className = "", paused = false }) {
   const videoRef = useRef(null);
 
-  useEffect(() => {
-    const video = videoRef.current;
-
-    if (!video) return undefined;
-
-    if (paused) {
-      video.pause?.();
-      return undefined;
-    }
-
-    if (typeof IntersectionObserver === "undefined") return undefined;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          video.play?.().catch(() => {});
-          return;
-        }
-
-        video.pause?.();
-      },
-      {
-        threshold: 0.12,
-      }
-    );
-
-    observer.observe(video);
-
-    return () => {
-      observer.disconnect();
-      video.pause?.();
-    };
-  }, [paused]);
+  useVisibleVideo(videoRef, src, paused);
 
   return (
     <video
       ref={videoRef}
-      src={src}
       poster={poster}
-      autoPlay
       muted
       loop
       playsInline
-      preload="metadata"
+      preload="none"
       aria-label={alt}
       className={className}
     />

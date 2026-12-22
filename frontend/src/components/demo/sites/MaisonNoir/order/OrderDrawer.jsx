@@ -77,6 +77,7 @@ function CartView() {
                 <img
                   src={item.image}
                   alt={item.name}
+                  decoding="async"
                   className="h-20 w-20 rounded-xl object-cover brightness-110 contrast-105"
                 />
 
@@ -285,7 +286,7 @@ function ItemCustomizer() {
             reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.97 }
           }
           transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="max-h-[min(92vh,45rem)] w-full max-w-3xl overflow-hidden rounded-[1.65rem] border border-[#C9A25B]/28 bg-[#070504]/96 text-[#F5F2EB] shadow-[0_34px_120px_-42px_rgba(201,162,91,0.72)] backdrop-blur-2xl"
+          className="max-h-[min(92vh,45rem)] w-full max-w-3xl overflow-hidden rounded-[1.65rem] border border-[#C9A25B]/28 bg-[#070504]/[0.98] text-[#F5F2EB] shadow-[0_34px_120px_-42px_rgba(201,162,91,0.72)]"
         >
           <div className="grid max-h-[inherit] overflow-y-auto lg:grid-cols-[0.9fr_1.1fr]">
             <div className="relative min-h-64 overflow-hidden">
@@ -459,6 +460,7 @@ export default function OrderDrawer() {
   }, [drawerOpen, drawerView]);
 
   useEffect(() => {
+    if (!drawerOpen && !selectedItem) return undefined;
     const handleEscape = (event) => {
       if (event.key === "Escape") {
         if (selectedItem) {
@@ -474,7 +476,7 @@ export default function OrderDrawer() {
     return () => {
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [closeDrawer, closeItemCustomizer, selectedItem]);
+  }, [closeDrawer, closeItemCustomizer, drawerOpen, selectedItem]);
 
   if (!mounted) return null;
 
@@ -501,7 +503,7 @@ export default function OrderDrawer() {
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.22 }}
               style={{ zIndex: 2147483001 }}
-              className="fixed inset-0 cursor-default bg-black/18 backdrop-blur-[1px]"
+              className="fixed inset-0 cursor-default bg-black/28"
             />
 
             <motion.aside
@@ -511,7 +513,7 @@ export default function OrderDrawer() {
               aria-modal="true"
               aria-label="Maison Noir online order"
               initial={
-                reduceMotion ? { opacity: 1 } : { opacity: 0, x: 42, scale: 0.98 }
+                reduceMotion ? { opacity: 1 } : { opacity: 0.88, x: 20, scale: 0.99 }
               }
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={
@@ -520,10 +522,10 @@ export default function OrderDrawer() {
               transition={
                 reduceMotion
                   ? { duration: 0 }
-                  : { type: "spring", stiffness: 300, damping: 31 }
+                  : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
               }
               style={{ zIndex: 2147483002 }}
-              className={`fixed bottom-3 left-3 right-3 top-20 flex flex-col overflow-hidden rounded-[1.5rem] border border-[#C9A25B]/28 bg-[#070504]/96 text-[#F5F2EB] shadow-[0_34px_120px_-42px_rgba(201,162,91,0.72)] backdrop-blur-2xl md:bottom-auto md:left-auto md:right-7 md:top-24 md:max-h-[calc(100vh-7rem)] ${
+              className={`fixed bottom-3 left-3 right-3 top-20 flex flex-col overflow-hidden rounded-[1.5rem] border border-[#C9A25B]/28 bg-[#070504]/[0.98] text-[#F5F2EB] shadow-[0_34px_120px_-42px_rgba(201,162,91,0.72)] md:bottom-auto md:left-auto md:right-7 md:top-24 md:max-h-[calc(100vh-7rem)] ${
                 drawerView === "checkout" || drawerView === "confirmation"
                   ? "md:w-[min(calc(100vw-3.5rem),58rem)]"
                   : "md:w-[min(calc(100vw-3.5rem),30rem)]"
